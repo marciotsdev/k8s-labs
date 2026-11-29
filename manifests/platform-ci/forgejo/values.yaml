@@ -1,9 +1,25 @@
-# Forgejo instalado via chart oficial (oci://code.forgejo.org/forgejo-helm/forgejo),
-# que usa SQLite por padrao -- sem Postgres/Redis separado, minimo de pecas
-# pro cluster k8s-ci.
+# Forgejo instalado via chart oficial (oci://code.forgejo.org/forgejo-helm/forgejo).
+# Migrado de SQLite (single-node, sem HA) pro cluster Postgres compartilhado
+# do lab (postgres-shared-1/2/3, Patroni+etcd+HAProxy) em 2026-11-29 -- ver
+# docs/postgres-ha.md. Decisao: recriar o Forgejo do zero (sem migrar dados
+# do SQLite antigo), unico repo real (k8s-labs) ja espelhado no GitHub.
 #
-# Senha do admin fica num Secret a parte (gitea-admin-secret, criado
-# manualmente, nao versionado) -- ver docs/ se precisar recriar.
+# Senha do admin fica num Secret a parte (forgejo-admin-secret, criado
+# manualmente, nao versionado). Senha do banco fica no Secret
+# forgejo-db-secret (idem, nao versionado, chave "password").
+#
+# Duas tentativas erradas antes de achar o campo certo (2026-11-29):
+# 1. extraEnvVarsSecret -- so injeta env no container principal da app, nunca
+#    nos init containers (onde roda a migracao do banco).
+# 2. valueFrom.secretKeyRef direto em gitea.config.database.PASSWD -- esse
+#    bloco vira so um Secret com conteudo INI estatico (templates/gitea/
+#    config.yaml), nao entende valueFrom, o valor virou lixo/vazio.
+# O campo real (lido direto do template do chart,
+# templates/gitea/deployment.yaml linhas 97-115): gitea.additionalConfigFromEnvs
+# injeta env vars cruas (aceita valueFrom) SO no init container "init-app-ini"
+# (roda config_environment.sh / environment-to-ini), que escreve o valor
+# resolvido direto no app.ini em disco -- os containers seguintes
+# (configure-gitea, app principal) so leem esse arquivo ja persistido.
 
 persistence:
   enabled: true
@@ -27,8 +43,22 @@ service:
 gitea:
   admin:
     existingSecret: forgejo-admin-secret
+  additionalConfigFromEnvs:
+    - name: GITEA__database__PASSWD
+      valueFrom:
+        secretKeyRef:
+          name: forgejo-db-secret
+          key: password
   config:
     APP_NAME: 'Forgejo - k8s-ci (k8s-labs)'
+    database:
+      DB_TYPE: postgres
+      # HAProxy do cluster Postgres -- porta 5000 sempre roteia pro no que o
+      # Patroni elegeu Leader no momento, nunca aponta direto pra uma VM.
+      HOST: '192.168.15.81:5000'
+      NAME: forgejo
+      USER: forgejo
+      # PASSWD nao fica aqui -- ver gitea.additionalConfigFromEnvs abaixo.
     server:
       # ROOT_URL ficava no placeholder padrao do chart (git.example.com) --
       # nao bloqueava nada enquanto clonavamos direto pelo IP na mao, mas
