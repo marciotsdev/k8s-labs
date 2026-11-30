@@ -8,35 +8,6 @@
     k3s_token: "{{ lookup('file', k3s_token_file) }}"
   no_log: true
 
-# VM recem-clonada ainda roda o apt-get do proprio cloud-init no primeiro
-# boot (update/upgrade de pacotes) - sem esperar, a primeira task de apt do
-# Ansible colide com ele no lock do dpkg (E: Could not get lock
-# /var/lib/dpkg/lock-frontend).
-- name: Wait for cloud-init to finish its first-boot run
-  command: cloud-init status --wait
-  become: true
-  changed_when: false
-
-- name: Install the QEMU guest agent
-  apt:
-    name: qemu-guest-agent
-    state: present
-    update_cache: true
-  become: true
-
-- name: Check for the guest agent virtio port
-  stat:
-    path: /dev/virtio-ports/org.qemu.guest_agent.0
-  register: qga_port
-
-- name: Ensure the guest agent is enabled and running
-  systemd:
-    name: qemu-guest-agent
-    enabled: true
-    state: started
-  become: true
-  when: qga_port.stat.exists
-
 - name: Ensure the k3s config directory exists
   file:
     path: /etc/rancher/k3s

@@ -1,0 +1,43 @@
+---
+# Bootstrap reusado por toda VM do lab -- antes vivia duplicado em cada role
+# (postgres-cluster, wazuh-manager, semaphore, floci-az, ministack,
+# k3s-cluster, nfs-ganesha), consolidado aqui em 2026-11-30. Usado via
+# dependencies no meta/main.yml de cada role, nunca chamado direto num
+# playbook.
+
+# VM recem-clonada ainda roda o apt-get do proprio cloud-init no primeiro
+# boot (update/upgrade de pacotes) -- sem esperar, a primeira task de apt
+# do Ansible colide com ele no lock do dpkg (E: Could not get lock
+# /var/lib/dpkg/lock-frontend).
+- name: Wait for cloud-init to finish its first-boot run
+  command: cloud-init status --wait
+  become: true
+  changed_when: false
+
+# Sem isso, o "terraform apply" espera pra sempre o guest agent reportar o
+# IP de volta -- a VM fica fora do grupo k8s_labs (nao roda k3s-cluster, que
+# e quem instalava isso antes pras outras VMs do lab) e ninguem instalava
+# (achado real em 2026-11-19, apply travado em "Still creating..." por mais
+# de 10min).
+- name: Install the QEMU guest agent
+  apt:
+    name: qemu-guest-agent
+    state: present
+    update_cache: true
+  become: true
+
+# So existe depois que o dispositivo virtio ja foi anexado -- condicional
+# evita falhar em boots onde o canal ainda nao esta pronto na hora que essa
+# task roda (achado do k3s-cluster, generalizado pra todo mundo aqui).
+- name: Check for the guest agent virtio port
+  stat:
+    path: /dev/virtio-ports/org.qemu.guest_agent.0
+  register: qga_port
+
+- name: Ensure the guest agent is enabled and running
+  systemd:
+    name: qemu-guest-agent
+    enabled: true
+    state: started
+  become: true
+  when: qga_port.stat.exists
