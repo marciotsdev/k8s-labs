@@ -1,0 +1,3 @@
+---
+longhorn_disk_device: /dev/sdb
+longhorn_disk_mount_path: /var/lib/longhorn

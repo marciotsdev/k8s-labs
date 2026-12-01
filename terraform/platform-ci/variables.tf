@@ -33,27 +33,14 @@ variable "vm_user" {
   default = "ubuntu"
 }
 
+# "any" de proposito -- NAO duplicar aqui o schema do map(object(...)) que ja
+# existe em modules/vm-fleet/variables.tf. Achado real em 2026-12-01: essa
+# variavel tinha uma copia manual do mesmo tipo, que ficou pra tras quando o
+# modulo ganhou campos novos (memory_floating, depois extra_disks) -- o
+# Terraform converte o valor do .tfvars pro tipo da RAIZ primeiro, e
+# silenciosamente DESCARTA (sem erro) qualquer campo que a raiz nao conhece,
+# antes mesmo de repassar pro modulo. O modulo e a unica fonte de verdade do
+# formato; a raiz so repassa.
 variable "vms" {
-  type = map(object({
-    vm_id  = number
-    ip     = string
-    cores  = number
-    memory = number
-    disk   = number
-
-    sockets        = optional(number, 1)
-    cpu_type       = optional(string, "host")
-    tags           = optional(list(string), ["lab"])
-    on_boot        = optional(bool, false)
-    template_vm_id = optional(number)
-    datastore_id   = optional(string)
-    disk_interface = optional(string, "scsi0")
-    nic_firewall   = optional(bool, false)
-    cloudinit      = optional(bool, true)
-    ssh_keys       = optional(list(string))
-    dns_servers    = optional(list(string))
-    agent_enabled  = optional(bool, false)
-    description    = optional(string)
-    scsi_hardware  = optional(string, "virtio-scsi-pci")
-  }))
+  type = any
 }

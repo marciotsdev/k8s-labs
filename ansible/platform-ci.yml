@@ -11,3 +11,18 @@
     k3s_install_gvisor: true
   roles:
     - k3s-cluster
+
+# Cliente NFS precisa existir em TODO node (inclusive o control-plane) --
+# e quem monta o volume RWX do Longhorn dentro do Pod, independente de o
+# node ser ou nao um node de storage (achado em 2026-12-01, confirmado
+# contra a doc do Share Manager do Longhorn).
+- hosts: k8s_labs
+  roles:
+    - nfs-client
+
+# So os workers -- control-plane fica de fora do Longhorn de proposito
+# (decisao de 2026-12-01: nao sobrecarregar o cp com I/O de storage
+# distribuido, ver [[k8s-labs-next-evolution]]).
+- hosts: k8s_labs_agents
+  roles:
+    - longhorn-disk

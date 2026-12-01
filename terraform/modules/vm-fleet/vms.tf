@@ -46,6 +46,16 @@ resource "proxmox_virtual_environment_vm" "this" {
     discard = "on"
   }
 
+  dynamic "disk" {
+    for_each = { for idx, d in each.value.extra_disks : idx => d }
+    content {
+      datastore_id = coalesce(disk.value.datastore_id, each.value.datastore_id, var.datastore_id)
+      interface    = coalesce(disk.value.interface, "scsi${disk.key + 1}")
+      size         = disk.value.size
+      discard      = "on"
+    }
+  }
+
   network_device {
     bridge   = var.network_bridge
     firewall = each.value.nic_firewall

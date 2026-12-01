@@ -66,5 +66,15 @@ variable "vms" {
     agent_enabled  = optional(bool, false)
     description    = optional(string)
     scsi_hardware  = optional(string, "virtio-scsi-pci")
+
+    # Discos adicionais alem do disco de SO (scsi0) -- usado pelo Longhorn
+    # (precisa de um disco dedicado, nao compartilhado com o SO/containerd,
+    # pra nao competir I/O no mesmo device). Interface default encadeia
+    # scsi1, scsi2... na ordem da lista se nao especificada.
+    extra_disks = optional(list(object({
+      size         = number
+      datastore_id = optional(string)
+      interface    = optional(string)
+    })), [])
   }))
 }

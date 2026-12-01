@@ -1,0 +1,14 @@
+---
+# Pre-requisito do Longhorn pra volumes RWX (ReadWriteMany): o Share Manager
+# do Longhorn serve o volume via NFSv4.1 (NFS-Ganesha userspace por baixo),
+# mas quem MONTA esse volume dentro de cada Pod e o kubelet do proprio node,
+# usando o cliente NFS do SO -- sem o pacote, a montagem falha em qualquer
+# node que tente rodar um Pod com esse volume, independente de ser ou nao
+# um node de storage do Longhorn. Por isso roda em TODOS os nos do cluster
+# (incluindo o control-plane), nao so nos workers com disco dedicado.
+- name: Install the NFS client package
+  apt:
+    name: nfs-common
+    state: present
+    update_cache: true
+  become: true

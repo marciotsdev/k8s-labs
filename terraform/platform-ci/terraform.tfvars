@@ -61,6 +61,12 @@ vms = {
     tags          = ["lab", "k8s", "env-platform-ci"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
+    # Disco dedicado pro Longhorn (2026-12-01) -- isolado do disco de SO/
+    # containerd de proposito, pra I/O do storage distribuido nao competir
+    # com o resto do node no mesmo device. scsi1 (ver vm-fleet/vms.tf).
+    extra_disks = [
+      { size = 60 }
+    ]
     ssh_keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBO3BiGOxRN29Jfas+UGS0hV+JGKZedAl+IMpzwrzLs8 homelab-terraform-ansible",
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBogEzcV72H1vVmvC849JTMTFYguxVw5QKl4JX85fRj0 thundercat@windows-claude",
@@ -83,6 +89,34 @@ vms = {
     tags          = ["lab", "k8s", "env-platform-ci"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
+    # Disco dedicado pro Longhorn (2026-12-01) -- ver comentario no w1.
+    extra_disks = [
+      { size = 60 }
+    ]
+    ssh_keys = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBO3BiGOxRN29Jfas+UGS0hV+JGKZedAl+IMpzwrzLs8 homelab-terraform-ansible",
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBogEzcV72H1vVmvC849JTMTFYguxVw5QKl4JX85fRj0 thundercat@windows-claude",
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJJbotLXtaqwLd2a8vYRCOO3YbpMgIuMevYKhz9NoHJ4 root@pve",
+    ]
+  }
+  k8s-ci-w3 = {
+    # Terceiro worker, adicionado especificamente pro Longhorn (2026-12-01):
+    # numberOfReplicas=3 do Longhorn precisa de 3 nos de storage distintos
+    # sem sobrecarregar o control-plane (k8s-ci-cp) com I/O de storage --
+    # decisao explicita de nao reaproveitar o cp como no de storage, ver
+    # [[k8s-labs-next-evolution]]. Mesma especificacao do w1/w2.
+    vm_id         = 2035
+    ip            = "192.168.15.84/24"
+    cores         = 4
+    memory        = 12288
+    disk          = 120
+    datastore_id  = "data02-thin"
+    tags          = ["lab", "k8s", "env-platform-ci"]
+    agent_enabled = true
+    dns_servers   = ["192.168.15.65", "192.168.15.1"]
+    extra_disks = [
+      { size = 60 }
+    ]
     ssh_keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBO3BiGOxRN29Jfas+UGS0hV+JGKZedAl+IMpzwrzLs8 homelab-terraform-ansible",
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBogEzcV72H1vVmvC849JTMTFYguxVw5QKl4JX85fRj0 thundercat@windows-claude",

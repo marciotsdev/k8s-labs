@@ -1,0 +1,46 @@
+---
+# Prepara o disco dedicado (scsi1/sdb) do Longhorn -- so roda nos workers do
+# k8s-ci (nunca no control-plane, decisao de 2026-12-01 de nao sobrecarregar
+# o cp com I/O de storage). O disco nasce cru via Terraform (sem partição,
+# sem filesystem); essa role formata (so se ainda nao tiver filesystem --
+# idempotente, nunca re-formata um disco que ja tem dado) e monta em
+# /var/lib/longhorn, o path padrao que o Longhorn usa pra guardar os volumes
+# replicados -- precisa existir e estar montado ANTES do Helm install.
+
+- name: Check current filesystem of the Longhorn disk
+  command: "blkid -o value -s TYPE {{ longhorn_disk_device }}"
+  become: true
+  register: longhorn_disk_blkid
+  changed_when: false
+  failed_when: false
+
+- name: Format the Longhorn disk (only if it has no filesystem yet)
+  command: "mkfs.ext4 {{ longhorn_disk_device }}"
+  become: true
+  when: longhorn_disk_blkid.stdout == ""
+
+- name: Ensure the Longhorn mount point exists
+  file:
+    path: "{{ longhorn_disk_mount_path }}"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Persist the mount in /etc/fstab
+  lineinfile:
+    path: /etc/fstab
+    regexp: "^{{ longhorn_disk_device }}\\s"
+    line: "{{ longhorn_disk_device }} {{ longhorn_disk_mount_path }} ext4 defaults 0 2"
+  become: true
+
+- name: Check if the Longhorn disk is already mounted
+  command: "findmnt {{ longhorn_disk_mount_path }}"
+  become: true
+  register: longhorn_disk_findmnt
+  changed_when: false
+  failed_when: false
+
+- name: Mount the Longhorn disk (only if not already mounted)
+  command: "mount {{ longhorn_disk_mount_path }}"
+  become: true
+  when: longhorn_disk_findmnt.rc != 0
