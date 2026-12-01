@@ -1,0 +1,26 @@
+# TriggerTemplate do DAST: dispara automaticamente quando o Argo CD Notifications
+# avisa (webhook) que a Application "backstage" terminou de sincronizar com
+# sucesso -- fecha o gap que era disparo manual (ver docs/inventario-componentes.md
+# e diagrama fluxo-entrega.html). Mesma spec do pipelinerun.yaml manual que ja
+# existia, so que automatizado.
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerTemplate
+metadata:
+  name: dast-scan-template
+spec:
+  resourcetemplates:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      metadata:
+        generateName: dast-scan-
+      spec:
+        pipelineRef:
+          name: dast-scan
+        taskRunTemplate:
+          podTemplate:
+            hostAliases:
+              - ip: "192.168.15.71"
+                hostnames: ["backstage.lab.local"]
+        params:
+          - name: target-url
+            value: "https://backstage.lab.local"

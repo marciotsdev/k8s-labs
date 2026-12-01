@@ -1,0 +1,22 @@
+# Cilium no k8s-ci (2026-12-01) -- mesmo chart/versao do k8s-backstage
+# (cilium-1.20.5, ver manifests/platform-backstage/cilium/values.yaml) de
+# proposito: pre-requisito do ClusterMesh e os dois lados falarem a mesma
+# versao do Cilium. Motivacao principal aqui NAO e NetworkPolicy (k8s-ci
+# nao tem multi-tenancy por namespace como o k8s-backstage) -- e viabilizar
+# o ClusterMesh pro gatilho automatico do DAST (Argo CD -> Tekton
+# EventListener, hoje dois clusters sem rede compartilhada).
+cni:
+  binPath: /var/lib/rancher/k3s/agent/opt/cni/bin
+  confPath: /var/lib/rancher/k3s/agent/etc/cni/net.d
+k8sServiceHost: 192.168.15.70
+k8sServicePort: 6443
+operator:
+  replicas: 1
+# cluster.name/cluster.id: identidade unica por cluster, pre-requisito do
+# ClusterMesh (dois clusters nunca podem ter o mesmo id). k8s-backstage
+# nao tinha isso definido na instalacao original (cluster.id default 0,
+# que o ClusterMesh rejeita) -- vai precisar de um upgrade la tambem antes
+# do `cilium clustermesh connect` funcionar (ver Fase 2/3 do plano).
+cluster:
+  name: k8s-ci
+  id: 1

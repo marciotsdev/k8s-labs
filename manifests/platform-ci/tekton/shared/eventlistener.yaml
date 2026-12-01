@@ -15,6 +15,13 @@ metadata:
   name: forgejo-listener
 spec:
   serviceAccountName: tekton-triggers-forgejo-sa
+  # NodePort em vez do ClusterIP padrao -- adicionado em 2026-12-01 pro
+  # Argo CD Notifications (cluster k8s-backstage, rede de Pod separada)
+  # conseguir alcancar esse EventListener via webhook apos sincronizar o
+  # Backstage. Fecha o gap do gatilho automatico do DAST (antes manual).
+  resources:
+    kubernetesResource:
+      serviceType: NodePort
   triggers:
     - name: forgejo-push-trigger
       interceptors:
@@ -39,3 +46,18 @@ spec:
         - ref: forgejo-push-binding
       template:
         ref: iac-scan-template
+
+    # Header proprio (X-Argocd-App), nao X-Gitea-Event -- evita qualquer
+    # ambiguidade com os triggers do Forgejo acima. O valor do header e
+    # definido pelo nosso proprio template de notificacao no Argo CD, nao
+    # por nenhuma convencao externa.
+    - name: argocd-dast-trigger
+      interceptors:
+        - ref:
+            name: "cel"
+          params:
+            - name: "filter"
+              value: "header.match('X-Argocd-App', 'backstage')"
+      bindings: []
+      template:
+        ref: dast-scan-template

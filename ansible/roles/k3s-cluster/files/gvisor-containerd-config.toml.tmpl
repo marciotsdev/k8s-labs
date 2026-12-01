@@ -2,3 +2,20 @@
 
 [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runsc]
   runtime_type = "io.containerd.runsc.v1"
+
+# Achado em 2026-12-01 (migracao Flannel->Cilium no k8s-ci): o include do
+# template base (primeira linha deste arquivo) NAO inclui a secao
+# [plugins...cri.cni] que o k3s normalmente gera sozinho quando nao existe
+# um config.toml.tmpl customizado -- este arquivo e processado pelo motor de
+# template do Go, entao NUNCA escrever a sintaxe de template literal dentro
+# de um comentario (foi exatamente esse erro que quebrou o containerd na
+# primeira tentativa deste fix: "panic: unexpected # in template clause").
+# -- containerd caia no default generico dele (/etc/cni/net.d, sempre vazio
+# neste lab) em vez do path real do k3s, e "cni plugin not initialized"
+# nunca resolvia sozinho, mesmo com o Cilium rodando e saudavel. So afeta
+# cluster com gVisor habilitado (k3s_install_gvisor=true, so o k8s-ci) --
+# o k8s-backstage nunca bateu nisso porque usa o config.toml auto-gerado
+# padrao do k3s, que ja inclui essa secao.
+[plugins."io.containerd.grpc.v1.cri".cni]
+  bin_dir = "/var/lib/rancher/k3s/agent/opt/cni/bin"
+  conf_dir = "/var/lib/rancher/k3s/agent/etc/cni/net.d"

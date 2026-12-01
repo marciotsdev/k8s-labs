@@ -1,0 +1,24 @@
+# Instalado manualmente via Helm em 2026-11-23 (chart cilium-1.20.5), nunca
+# versionado ate agora -- valores extraidos ao vivo (`helm get values`) em
+# 2026-12-01, documentando o que ja estava rodando.
+#
+# cni.confPath/binPath: o k3s usa um diretorio de config de CNI proprio
+# (/var/lib/rancher/k3s/agent/etc/cni/net.d), diferente do /etc/cni/net.d
+# generico que o chart escreve por padrao -- sem isso o Cilium "parece"
+# saudavel (pod Running, cilium status OK) mas o kubelet nunca ve a config
+# (achado real em 2026-11-23).
+cni:
+  binPath: /var/lib/rancher/k3s/agent/opt/cni/bin
+  confPath: /var/lib/rancher/k3s/agent/etc/cni/net.d
+k8sServiceHost: 192.168.15.71
+k8sServicePort: 6443
+operator:
+  replicas: 1
+# cluster.name/cluster.id adicionados em 2026-12-01 -- pre-requisito do
+# ClusterMesh com o k8s-ci (identidade unica por cluster). A instalacao
+# original de 23/11 nao tinha isso (id default 0) -- precisa de
+# `helm upgrade` aplicando esse values.yaml antes do `cilium clustermesh
+# connect` funcionar entre os dois clusters.
+cluster:
+  name: k8s-backstage
+  id: 2

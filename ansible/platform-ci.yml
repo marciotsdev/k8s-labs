@@ -9,6 +9,18 @@
     # (2026-11-19) -- NAO liga pra build-buildah, incompativel (ver
     # k3s-cluster/tasks/main.yml).
     k3s_install_gvisor: true
+    # Flannel -> Cilium (2026-12-01) -- pre-requisito do ClusterMesh com o
+    # k8s-backstage (precisa do mesmo motor de CNI/policy nos dois lados).
+    # Motivacao principal aqui NAO e NetworkPolicy (k8s-ci nao tem
+    # multi-tenancy por namespace) -- e viabilizar o gatilho automatico do
+    # DAST (Argo CD Notifications -> Tekton EventListener) sem expor um
+    # NodePort cru entre clusters. Essa role so escreve a config do k3s;
+    # a limpeza de interface (ip link delete flannel.1/cni0, necessaria
+    # porque o cluster ja esta rodando, nao e instalacao do zero) e o
+    # `helm install cilium` ficam pro procedimento manual, igual foi feito
+    # no k8s-backstage em 23/11 (ver manifests/platform-ci/cilium/values.yaml).
+    k3s_flannel_backend: "none"
+    k3s_disable_network_policy: true
   roles:
     - k3s-cluster
 
