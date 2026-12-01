@@ -1,0 +1,27 @@
+# Substituto do nfs-tekton (storageclass-nfs.yaml) pro workspace "shared-data"
+# do Tekton, em 2026-12-01 -- mesma motivacao do proprio Longhorn: tirar o
+# NFS-Ganesha de uma VM unica (ponto de falha externo) e usar disco
+# distribuido/replicado entre os workers do proprio cluster.
+#
+# accessModes continua ReadWriteMany de proposito (nao ReadWriteOnce) --
+# precisa continuar alcancavel de qualquer worker, senao volta o bug de
+# 2026-11-19 (pod preso no mesmo node da PRIMEIRA Task da pipeline). Com
+# NFS isso "funcionava" mesmo declarado RWO porque o driver nao impoe
+# afinidade real; o Longhorn impoe de verdade pra volume de bloco comum,
+# entao aqui o RWX e obrigatorio, nao cosmetico. O Longhorn implementa RWX
+# via Share Manager (NFS-Ganesha interno automatico, ver manifests/
+# platform-ci/longhorn/values.yaml).
+#
+# numberOfReplicas=3 (explicito aqui, mesmo sendo o default do chart) --
+# bate com os 3 workers rotulados node.longhorn.io/create-default-disk.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: longhorn-tekton
+provisioner: driver.longhorn.io
+allowVolumeExpansion: true
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+parameters:
+  numberOfReplicas: "3"
+  fsType: "ext4"

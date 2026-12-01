@@ -22,14 +22,21 @@ spec:
           podTemplate:
             nodeSelector:
               role: worker
+            # Equivalente ao mountPermissions:"0777" do driver NFS (que nao
+            # existe no Longhorn) -- fsGroup e o mecanismo nativo do k8s,
+            # funciona com qualquer CSI driver: define o grupo dono do
+            # volume e deixa escrita de grupo, pras Tasks (containers
+            # nao-root, UIDs variados) conseguirem escrever.
+            securityContext:
+              fsGroup: 1000
         params:
           - { name: repo-url, value: $(tt.params.git-repo-url) }
         workspaces:
           - name: shared-data
             volumeClaimTemplate:
               spec:
-                storageClassName: nfs-tekton
-                accessModes: ["ReadWriteOnce"]
+                storageClassName: longhorn-tekton
+                accessModes: ["ReadWriteMany"]
                 resources:
                   requests:
                     storage: 1Gi

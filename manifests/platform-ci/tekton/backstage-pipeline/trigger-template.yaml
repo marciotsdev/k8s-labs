@@ -43,30 +43,42 @@ spec:
           podTemplate:
             nodeSelector:
               role: worker
+            # Equivalente ao mountPermissions:"0777" do driver NFS (nao
+            # existe no Longhorn, migracao de 2026-12-01) -- fsGroup e o
+            # mecanismo nativo do k8s, funciona com qualquer CSI driver.
+            securityContext:
+              fsGroup: 1000
         # gVisor (RuntimeClass "gvisor") nas Tasks que nao precisam de mount
         # privilegiado -- avaliado em 2026-11-19. build/image-scan/sbom ficam
         # de fora (build exige SYS_ADMIN, incompativel com runsc). Repete o
-        # nodeSelector aqui de proposito -- taskRunSpecs.podTemplate pode nao
-        # herdar o taskRunTemplate.podTemplate de cima (mesma classe de
-        # pegadinha de campo de podTemplate silenciosamente ignorado/
-        # substituido, achado em 2026-11-16) -- confirmar apos o primeiro
-        # build real se o runtimeClassName pegou (kubectl get pod -o yaml).
+        # nodeSelector (e agora o fsGroup) aqui de proposito --
+        # taskRunSpecs.podTemplate pode nao herdar o taskRunTemplate.podTemplate
+        # de cima (mesma classe de pegadinha de campo de podTemplate
+        # silenciosamente ignorado/substituido, achado em 2026-11-16) --
+        # confirmar apos o primeiro build real se o runtimeClassName pegou
+        # (kubectl get pod -o yaml).
         taskRunSpecs:
           - pipelineTaskName: test
             podTemplate:
               nodeSelector:
                 role: worker
               runtimeClassName: gvisor
+              securityContext:
+                fsGroup: 1000
           - pipelineTaskName: sast
             podTemplate:
               nodeSelector:
                 role: worker
               runtimeClassName: gvisor
+              securityContext:
+                fsGroup: 1000
           - pipelineTaskName: sca
             podTemplate:
               nodeSelector:
                 role: worker
               runtimeClassName: gvisor
+              securityContext:
+                fsGroup: 1000
         params:
           - name: repo-url
             value: $(tt.params.git-repo-url)
@@ -76,8 +88,8 @@ spec:
           - name: shared-data
             volumeClaimTemplate:
               spec:
-                storageClassName: nfs-tekton
-                accessModes: ["ReadWriteOnce"]
+                storageClassName: longhorn-tekton
+                accessModes: ["ReadWriteMany"]
                 resources:
                   requests:
                     storage: 1Gi
