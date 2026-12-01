@@ -1,0 +1,29 @@
+# Longhorn substitui o NFS-Ganesha (VM unica) como storage do workspace
+# compartilhado do Tekton -- motivacao: eliminar o ponto unico de falha da
+# VM externa, usando disco distribuido e replicado entre os workers do
+# proprio cluster k8s-ci (ver docs/k8s-labs-next-evolution). Decidido em
+# 2026-12-01: 3o worker (k8s-ci-w3) adicionado de proposito pra Longhorn
+# ter numberOfReplicas=3 sem usar o control-plane como no de storage.
+#
+# RWX (ReadWriteMany, o que o workspace do Tekton precisa) funciona via um
+# "Share Manager" por volume -- um pod que roda NFS-Ganesha userspace
+# internamente, criado automaticamente pelo Longhorn quando uma PVC pede
+# ReadWriteMany. Nao e um servidor NFS distribuido/HA de verdade (cada
+# volume tem 1 Share Manager ativo por vez, rescheduled pelo Longhorn se o
+# node cair) -- o ganho real sobre a VM antiga e o dado replicado entre
+# nodes + recuperacao automatica, nao eliminar o "ponto de servico" por
+# volume. Pre-requisito: pacote nfs-common em TODO node (ja instalado via
+# role Ansible nfs-client, inclusive no control-plane -- quem monta o
+# volume dentro do Pod e o kubelet local, nao so o no de storage).
+
+defaultSettings:
+  # Disco dedicado (scsi1, montado em /var/lib/longhorn via role Ansible
+  # longhorn-disk) -- isolado do disco de SO/containerd de proposito, pra
+  # I/O do Longhorn nao competir no mesmo device.
+  defaultDataPath: /var/lib/longhorn
+  # So cria disco automatico nos nodes com o label
+  # node.longhorn.io/create-default-disk=true -- aplicado manualmente so
+  # nos 3 workers (k8s-ci-w1/w2/w3), nunca no control-plane. O
+  # longhorn-manager ainda roda no cp (leve, cluster-wide por padrao do
+  # chart), so nao vira no de storage.
+  createDefaultDiskLabeledNodes: true
