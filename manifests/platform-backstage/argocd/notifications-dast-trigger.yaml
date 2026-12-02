@@ -1,0 +1,35 @@
+# Fase 5 do projeto Cilium ClusterMesh (2026-12-01) -- fecha o gap do
+# disparo automatico do DAST (OWASP ZAP) apos o Argo CD sincronizar a app
+# "backstage" com sucesso. O webhook aponta direto pra NodePort do
+# EventListener no k8s-ci (192.168.15.70:31395) via LAN -- mesma decisao
+# de exposicao usada pro clustermesh-apiserver (NodePort, nao LoadBalancer),
+# nao pelo tunel do ClusterMesh (ver [[k8s-labs-next-evolution]] pra racional
+# completo de por que NodePort e nao Cilium global service aqui).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/component: notifications-controller
+    app.kubernetes.io/name: argocd-notifications-controller
+    app.kubernetes.io/part-of: argocd
+data:
+  service.webhook.k8s-ci-dast: |
+    url: http://192.168.15.70:31395
+    headers:
+    - name: X-Argocd-App
+      value: backstage
+    - name: Content-Type
+      value: application/json
+
+  template.dast-trigger: |
+    webhook:
+      k8s-ci-dast:
+        method: POST
+        body: |
+          {"app": "{{.app.metadata.name}}", "revision": "{{.app.status.sync.revision}}"}
+
+  trigger.on-sync-succeeded: |
+    - when: app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy'
+      send: [dast-trigger]

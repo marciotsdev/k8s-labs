@@ -2,8 +2,9 @@
 
 > Levantado originalmente em 2026-11-25 a partir do estado declarado em `terraform/*.tfvars`,
 > `ansible/inventory/*.ini` e `manifests/` + `gitops-manifests/`, validado contra o cluster vivo
-> no mesmo dia. **Atualizado em 2026-12-01** com tudo que mudou desde então: cluster Postgres HA,
-> migração do Forgejo pro Postgres, consolidação da role `common`, e implementação do Longhorn.
+> no mesmo dia. **Atualizado em 2026-12-02** com tudo que mudou desde então: cluster Postgres HA,
+> migração do Forgejo pro Postgres, consolidação da role `common`, implementação do Longhorn,
+> Cilium ClusterMesh entre os dois clusters e gatilho automático do DAST.
 > Serve de base factual para os diagramas de arquitetura e fluxo de entrega.
 
 ## 0. Mudanças desde 2026-11-25 (resumo)
@@ -20,7 +21,14 @@
   propósito, disco dedicado (60GB) em cada um dos 3 workers, workspace do Tekton migrado da
   `StorageClass` NFS pra uma baseada em Longhorn (RWX). NFS-Ganesha segue rodando em paralelo
   (decisão explícita de não decomissionar antes de validar o novo por mais tempo). CVE CRITICAL no
-  `cross-spawn` do Backstage achada e corrigida durante a validação.
+  `cross-spawn` do Backstage achada e corrigida durante a validação. CNI do `k8s-ci` trocado de
+  Flannel pra **Cilium** (pré-requisito do ClusterMesh abaixo).
+- **2026-12-02**: **Cilium ClusterMesh** conectando `k8s-ci` e `k8s-backstage` (identidade única
+  via `cluster.id`, `clustermesh-apiserver` exposto via NodePort nos dois lados, CA mismatch
+  resolvido com `--allow-mismatching-ca`). Usado pra fechar o **gatilho automático do DAST**:
+  Argo CD Notifications (`argocd-notifications-cm`) dispara um webhook pra NodePort do
+  EventListener do k8s-ci quando a Application `backstage` sincroniza com sucesso, criando o
+  `PipelineRun` do OWASP ZAP sem intervenção manual. Validado de ponta a ponta com um sync real.
 
 ## 0b. Achados da validação ao vivo (2026-11-25, histórico)
 
@@ -60,8 +68,9 @@ tag `archive/k8s-labs-5-pilares-2026-11-17`.
 ## 2. Cluster `k8s-ci` (platform-ci) — CI/CD
 
 k3s via `ansible/roles/k3s-cluster`, gVisor habilitado (Tasks test/sast/sca; **não**
-no build-buildah, incompatível). 3 workers desde 2026-12-01 (`role: worker` nos 3). Conteúdo
-declarado em `manifests/platform-ci/`:
+no build-buildah, incompatível). 3 workers desde 2026-12-01 (`role: worker` nos 3). CNI
+**Cilium** (substituiu Flannel em 2026-12-01, pré-requisito do ClusterMesh com o k8s-backstage —
+ver `manifests/platform-ci/cilium/values.yaml`). Conteúdo declarado em `manifests/platform-ci/`:
 
 - **Forgejo** (Helm, `forgejo/values.yaml`) — repositório git + registry de imagens. **Backend
   Postgres desde 2026-11-29** (cluster HA compartilhado, via HAProxy `192.168.15.81:5000`) — antes
@@ -77,8 +86,10 @@ declarado em `manifests/platform-ci/`:
   do backstage voltaram a exigir compilação real, não só binário pré-compilado).
 - **Pipeline `iac-scan`**: Checkov — dispara por push no repo de infra (k8s-labs),
   não no repo do app.
-- **Pipeline `dast-scan`**: OWASP ZAP baseline — hoje disparo manual
-  (`pipelinerun.yaml` direto), sem gatilho automático pós-deploy.
+- **Pipeline `dast-scan`**: OWASP ZAP baseline — **gatilho automático desde 2026-12-02**
+  (Trigger `argocd-dast-trigger` + `TriggerTemplate dast-scan-template`, disparado via webhook do
+  Argo CD Notifications do k8s-backstage, roteado através do Cilium ClusterMesh). EventListener
+  exposto via `NodePort` (`192.168.15.70:31395`, porta pode variar em reinstalação).
 - **Renovate** (CronJob) — só fala HTTP com o Forgejo (token de um usuário bot `renovate-bot`
   dedicado, recriado em 2026-11-29 via API admin, sem login interativo). Rodando normalmente.
 - **kube-bench** (CronJobs x3, suspenso) — audita o control plane/kubelet deste cluster.
@@ -141,11 +152,10 @@ repo `gitops-manifests` (consumido via Argo CD):
 - **Keycloak** — SSO do Backstage; não instalado.
 - **Namespace `platform-tools`** em `k8s-ci` (Renovate + kube-bench) — planejado em
   2026-11-24, sem `NetworkPolicy`/gVisor por decisão explícita, não implementado.
-- **Gatilho automático do DAST** pós-sync do Argo CD — hoje manual.
-- **Velero** (backup/snapshot, integração nativa com snapshots do Longhorn) — próximo item do
-  roadmap agora que o Longhorn está implementado. Depois: Wazuh SCA (já implementado, falta só
-  validar contra o baseline do Lynis) → Kyverno enforcement → Prometheus/Grafana → cert-manager →
-  Falco.
+- **Ordem seguinte do roadmap** (gatilho do DAST fechado em 2026-12-02): Crossplane (ver seção
+  acima) → **Velero** (backup/snapshot, integração nativa com snapshots do Longhorn) → Wazuh SCA
+  (já implementado, falta só validar contra o baseline do Lynis) → Kyverno enforcement →
+  Prometheus/Grafana → cert-manager → Falco.
 - **Lynis** — ainda ativo via Ansible/Semaphore em todos os hosts; só será desligado
   depois de validar o SCA do Wazuh contra o baseline (62/100).
 
