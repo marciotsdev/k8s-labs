@@ -1,0 +1,23 @@
+---
+# O Falco roda como DaemonSet nos clusters k3s e grava os alertas de
+# deteccao (eBPF, syscall-level) num arquivo JSON via hostPath (ver
+# manifests/platform-ci/falco/values.yaml e platform-backstage/falco/
+# values.yaml) -- ou seja, o arquivo fica no filesystem real do NO, nao so
+# dentro do container. O Wazuh Agent ja roda nativo em cada VM (nao em
+# pod) desde 2026-11-24 -- entao basta ensinar ele a LER esse arquivo como
+# mais uma fonte de log (<localfile>), igual qualquer log de sistema.
+# Decisao de papel (2026-11-24, ver memoria k8s-labs-next-evolution):
+# Falco faz a deteccao comportamental, Wazuh correlaciona com SCA/FIM no
+# mesmo lugar -- Falco nao ganha dashboard/canal de transporte proprios.
+- name: Add Falco alerts log as a Wazuh localfile source
+  blockinfile:
+    path: /var/ossec/etc/ossec.conf
+    marker: "<!-- {mark} ANSIBLE MANAGED BLOCK: falco localfile -->"
+    insertbefore: "</ossec_config>"
+    block: |
+      <localfile>
+        <log_format>json</log_format>
+        <location>/var/log/falco/alerts.log</location>
+      </localfile>
+  become: true
+  notify: restart wazuh-agent

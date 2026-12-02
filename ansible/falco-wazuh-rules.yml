@@ -1,0 +1,10 @@
+---
+# Roda no Manager (host "wazuh"), nao nos nodes k3s -- as regras de
+# classificacao de alerta (analysisd) vivem do lado do servidor, nao do
+# agente. Complementa falco-wazuh-integration.yml (que configura o lado
+# do agente).
+#   ansible-playbook -i inventory/hosts-all.ini falco-wazuh-rules.yml
+- hosts: wazuh
+  gather_facts: false
+  roles:
+    - wazuh-falco-rules

@@ -1,0 +1,33 @@
+# Falco -- deteccao de ameaca em runtime (eBPF, syscall-level), DaemonSet
+# (um Pod por node, o motor eBPF observa o kernel do proprio host).
+#
+# driver.kind: modern_ebpf -- nao precisa de modulo de kernel/dkms nem
+# headers instalados no node (diferente do driver "kernel module"
+# classico), funciona via CO-RE -- mais simples de manter neste lab.
+driver:
+  kind: modern_ebpf
+
+# json_output + file_output: Falco grava os alertas em arquivo JSON, nao
+# so no stdout do container. file_output.filename aponta pra dentro do
+# container -- so vira persistente/visivel pro host por causa do
+# hostPath abaixo (mounts.volumes/mounts.volumeMounts -- chave real do
+# chart 9.2.2, "extraVolumes/extraVolumeMounts" nao existe nele), que e
+# o mecanismo real que permite o Wazuh Agent (que roda direto na VM, nao
+# em pod) ler esse arquivo como mais uma fonte de log (ver
+# ansible/roles/falco-wazuh-localfile).
+falco:
+  json_output: true
+  file_output:
+    enabled: true
+    keep_alive: true
+    filename: /var/log/falco/alerts.log
+
+mounts:
+  volumes:
+    - name: falco-alerts-host
+      hostPath:
+        path: /var/log/falco
+        type: DirectoryOrCreate
+  volumeMounts:
+    - name: falco-alerts-host
+      mountPath: /var/log/falco

@@ -1,0 +1,50 @@
+---
+# Sem regra local, o Wazuh recebe o JSON do Falco (log_format json, ver
+# role falco-wazuh-localfile) mas nao gera NENHUM alerta: o decoder
+# generico "json" so expoe os campos como dynamic fields, nao classifica
+# nada por si so (confirmado em 2026-12-02 -- evento chegou ao
+# logcollector mas nunca apareceu em alerts.json). Regra base (100100)
+# casa em "source"=syscall (campo nativo do Falco, so existe nesses
+# eventos) e sozinha ja garante visibilidade em alerts.json (level 3 >=
+# limiar padrao do Wazuh). As regras filhas so reclassificam a
+# severidade conforme o campo "priority" que o proprio Falco grava.
+- name: Add Falco detection rules to Wazuh Manager local_rules.xml
+  blockinfile:
+    path: /var/ossec/etc/rules/local_rules.xml
+    marker: "<!-- {mark} ANSIBLE MANAGED BLOCK: falco detection rules -->"
+    insertafter: EOF
+    block: |
+      <group name="falco,">
+        <rule id="100100" level="3">
+          <decoded_as>json</decoded_as>
+          <field name="source">syscall</field>
+          <description>Falco: $(rule)</description>
+        </rule>
+        <rule id="100101" level="5">
+          <if_sid>100100</if_sid>
+          <field name="priority">Notice</field>
+          <description>Falco Notice: $(rule) - $(output)</description>
+        </rule>
+        <rule id="100102" level="7">
+          <if_sid>100100</if_sid>
+          <field name="priority">Warning</field>
+          <description>Falco Warning: $(rule) - $(output)</description>
+        </rule>
+        <rule id="100103" level="10">
+          <if_sid>100100</if_sid>
+          <field name="priority">Error</field>
+          <description>Falco Error: $(rule) - $(output)</description>
+        </rule>
+        <rule id="100104" level="12">
+          <if_sid>100100</if_sid>
+          <field name="priority">Critical</field>
+          <description>Falco Critical: $(rule) - $(output)</description>
+        </rule>
+        <rule id="100105" level="13">
+          <if_sid>100100</if_sid>
+          <field name="priority">^Alert$|^Emergency$</field>
+          <description>Falco Alert/Emergency: $(rule) - $(output)</description>
+        </rule>
+      </group>
+  become: true
+  notify: restart wazuh-manager

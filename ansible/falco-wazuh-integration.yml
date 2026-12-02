@@ -1,0 +1,10 @@
+---
+# Roda DEPOIS do Helm install do Falco nos dois clusters (o diretorio
+# /var/log/falco so existe no node depois que o Pod monta o hostPath pela
+# primeira vez). So os nos dos clusters k3s (grupo k3s_nodes, ver
+# inventory/hosts-all.ini) -- VMs standalone nao rodam Falco.
+#   ansible-playbook -i inventory/hosts-all.ini falco-wazuh-integration.yml
+- hosts: k3s_nodes
+  gather_facts: false
+  roles:
+    - falco-wazuh-localfile
