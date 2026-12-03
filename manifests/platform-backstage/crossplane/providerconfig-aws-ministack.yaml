@@ -1,0 +1,72 @@
+# ProviderConfig do AWS apontando pro MiniStack (emulador local de AWS,
+# compativel com o estilo LocalStack -- aceita qualquer credencial, nao
+# valida de verdade). Credenciais sao fake de proposito (nunca sao reais,
+# nao ha risco de vazamento mesmo versionadas no repo).
+#
+# s3_use_path_style: true -- obrigatorio pra qualquer endpoint S3 que nao
+# seja o real da AWS (sem isso o SDK tenta resolver bucket.endpoint, que
+# so funciona com DNS real da AWS).
+# skip_credentials_validation/skip_metadata_api_check/skip_region_validation:
+# true -- sem isso o provider tenta validar a credencial batendo num
+# endpoint STS real da AWS antes de qualquer chamada, o que falha sempre
+# contra um emulador local.
+#
+# endpoint.services: OBRIGATORIO. Sem essa lista o override de endpoint nao
+# vale pra nenhum servico e a chamada cai no endpoint real da AWS (bug real
+# achado em 2026-12-03: ProviderConfig aplicado sem erro, bucket falhando
+# com 403 InvalidAccessKeyId -- confirmado via curl que o MiniStack aceita
+# qualquer credencial e nunca devolve 403, e via `kubectl explain
+# providerconfigs.aws.upbound.io.spec.endpoint --recursive` que existe um
+# campo `services` que faltava).
+#
+# endpoint.hostnameImmutable: true -- mantido por seguranca, mas NAO
+# resolve sozinho o problema abaixo (hostnameImmutable nao afeta o
+# comportamento do S3 Control).
+#
+# url.static usa o hostname "ministack.local" (nao mais o IP puro
+# 192.168.15.56) -- achado em 2026-12-03: o S3 Control (usado internamente
+# pelo Bucket da Upbound pra ler/gravar tags) SEMPRE monta o endpoint como
+# <account-id>.<host> (virtual-hosted style, faz parte do protocolo da AWS,
+# nao e configuravel), e isso e impossivel com um IP puro como host (nao
+# da pra criar subdominio de IP literal). Resolvido via CoreDNS custom
+# (manifests/platform-backstage/coredns/coredns-custom-ministack.yaml),
+# que mapeia "ministack.local" e "000000000000.ministack.local" (account
+# id fallback do MiniStack pra access key nao-numerica, ver doc do
+# MiniStack) pro IP real do MiniStack.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: aws-ministack-creds
+  namespace: crossplane-system
+type: Opaque
+stringData:
+  creds: |
+    [default]
+    aws_access_key_id = test
+    aws_secret_access_key = test
+---
+apiVersion: aws.upbound.io/v1beta1
+kind: ProviderConfig
+metadata:
+  name: aws-ministack
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: crossplane-system
+      name: aws-ministack-creds
+      key: creds
+  endpoint:
+    source: Custom
+    hostnameImmutable: true
+    services:
+      - s3
+      - s3control
+      - dynamodb
+    url:
+      type: Static
+      static: http://ministack.local:4566
+  s3_use_path_style: true
+  skip_credentials_validation: true
+  skip_metadata_api_check: true
+  skip_region_validation: true

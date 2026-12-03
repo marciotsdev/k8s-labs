@@ -1,0 +1,35 @@
+# Resolve o bloqueio do S3 Control do Crossplane/MiniStack (achado em
+# 2026-12-03): o S3 Control sempre monta o endpoint como <account-id>.<host>
+# (faz parte do protocolo da AWS, nao e configuravel), e isso nao funciona
+# com um IP puro como host (nao da pra criar subdominio de IP literal).
+#
+# Nao edita o ConfigMap "coredns" (gerenciado pelo k3s, "DO NOT EDIT" no
+# proprio Corefile) -- usa o mecanismo oficial de extensao do k3s:
+# https://docs.k3s.io/advanced#coredns-custom-configuration-imports
+# Um ConfigMap "coredns-custom" em kube-system, com chaves *.server/*.override,
+# e importado automaticamente pelo Corefile principal (ja tem
+# "import /etc/coredns/custom/*.server" no final dele).
+#
+# access_key_id usado no ProviderConfig e "test" (nao-numerico) -> MiniStack
+# cai no fallback MINISTACK_ACCOUNT_ID/000000000000 (doc do MiniStack) --
+# por isso o hostname que o S3 Control pede e sempre esse, fixo, sem precisar
+# de wildcard/regex nem do plugin "template" (que pode nem estar no build
+# do CoreDNS do k3s). So duas entradas exatas no plugin "hosts" padrao,
+# numa zona DNS nova (ministack.local) pra nao mexer no server block
+# principal (".:53", que ja tem seu proprio "hosts" apontando pro
+# /etc/coredns/NodeHosts -- nao da pra ter dois "hosts" no mesmo server block).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  ministack.server: |
+    ministack.local:53 {
+        errors
+        hosts {
+            192.168.15.56 ministack.local
+            192.168.15.56 000000000000.ministack.local
+            fallthrough
+        }
+    }

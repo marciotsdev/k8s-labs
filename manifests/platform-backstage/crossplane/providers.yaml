@@ -1,0 +1,44 @@
+# Providers do Crossplane -- cada um e um pacote OCI instalado via CR Provider,
+# nao via Helm (so o core do Crossplane em si usa Helm).
+#
+# provider-family-aws: provider "pai" que resolve dependencias de auth/config
+# compartilhadas pelos providers AWS por servico (s3, dynamodb, etc) --
+# obrigatorio instalar junto, nao e so documentacao.
+#
+# Escopo decidido em 2026-12-02: cobrir os dois emuladores (MiniStack/AWS e
+# floci-az/Cosmos) desde a primeira entrega, nao so AWS com Azure adiado.
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-family-aws
+spec:
+  package: xpkg.upbound.io/upbound/provider-family-aws:v2.10.0
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-s3
+spec:
+  package: xpkg.upbound.io/upbound/provider-aws-s3:v2.10.0
+---
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-aws-dynamodb
+spec:
+  package: xpkg.upbound.io/upbound/provider-aws-dynamodb:v2.10.0
+---
+# provider-http: generico, chama API REST direto -- usado pro floci-az
+# porque ele NAO e Azure de verdade (so expoe a API de dados do Cosmos DB,
+# sem autenticacao real, achado via curl exploratorio em 2026-12-03). Os
+# providers Azure oficiais da Crossplane (Upjet, embrulham o azurerm do
+# Terraform) so falam com o Azure Resource Manager real + Azure AD, sem
+# endpoint customizavel -- nunca serviriam aqui de qualquer forma.
+# Versao v1.0.16 confirmada via GitHub releases (api.github.com) -- a
+# v0.11.0 chutada inicialmente nao existe no registry (404/MANIFEST_UNKNOWN).
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-http
+spec:
+  package: xpkg.upbound.io/crossplane-contrib/provider-http:v1.0.16
