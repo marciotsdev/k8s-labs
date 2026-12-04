@@ -70,3 +70,36 @@ spec:
   skip_credentials_validation: true
   skip_metadata_api_check: true
   skip_region_validation: true
+---
+# ClusterProviderConfig (grupo "aws.m.upbound.io", NAO "aws.upbound.io") --
+# achado em 2026-12-03: os recursos Namespaced (".m.upbound.io", usados nas
+# Compositions do Crossplane v2 -- ver composition-s3bucket-ministack.yaml)
+# tem como default `providerConfigRef: {kind: ClusterProviderConfig, name:
+# default}` -- um kind DIFERENTE do `ProviderConfig` usado pelos recursos
+# Cluster-scoped legados. Mesmo conteudo do ProviderConfig acima (mesmo
+# Secret de credencial, mesmo endpoint), so mudando o kind/grupo.
+apiVersion: aws.m.upbound.io/v1beta1
+kind: ClusterProviderConfig
+metadata:
+  name: aws-ministack
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: crossplane-system
+      name: aws-ministack-creds
+      key: creds
+  endpoint:
+    source: Custom
+    hostnameImmutable: true
+    services:
+      - s3
+      - s3control
+      - dynamodb
+    url:
+      type: Static
+      static: http://ministack.local:4566
+  s3_use_path_style: true
+  skip_credentials_validation: true
+  skip_metadata_api_check: true
+  skip_region_validation: true

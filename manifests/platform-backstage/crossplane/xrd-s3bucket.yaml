@@ -1,0 +1,53 @@
+# XRD (CompositeResourceDefinition) do recurso abstrato "S3Bucket" pro lado
+# AWS/MiniStack do Crossplane. apiVersion "v2" (nao "v1") -- achado em
+# 2026-12-03 consultando docs.crossplane.io/latest (versao do core
+# instalada e v2.5.0, confirmada via `kubectl get deployment crossplane`):
+#
+# scope: Namespaced e o default/recomendado no v2 -- o XR vive direto no
+# namespace do app que o usa, sem precisar de uma "Claim" separada (padrao
+# "Claim" do v1, usado no desenho original em [[gitops-delivery-flow]], foi
+# superado -- no v2 isso so existe no scope "LegacyCluster", modo de
+# compatibilidade). Na pratica isso simplifica o fluxo Argo CD descrito la:
+# a wave -1 cria o XS3Bucket direto (nao uma Claim que aponta pra ele).
+#
+# writeConnectionSecretToRef: no v1 esse campo era injetado automaticamente
+# em todo XR -- no v2, pra XRs Namespaced, isso foi REMOVIDO (confirmado em
+# docs.crossplane.io/latest/guides/connection-details-composition, nota
+# explicita "Crossplane v2 removes this feature for XRs only"). Precisa
+# declarar o campo a mao no schema, como abaixo, senao o apiserver rejeita
+# com "strict decoding error: unknown field" (erro real batido em
+# 2026-12-03 tentando aplicar o XR de teste sem isso).
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xs3buckets.platform.k8s-labs.io
+spec:
+  scope: Namespaced
+  group: platform.k8s-labs.io
+  names:
+    kind: XS3Bucket
+    plural: xs3buckets
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                region:
+                  type: string
+                  default: us-east-1
+                writeConnectionSecretToRef:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                  required:
+                    - name
+              required: []
+          required:
+            - spec

@@ -1,0 +1,90 @@
+# Composition que implementa o XS3Bucket (xrd-s3bucket.yaml) criando um
+# Bucket real (s3.aws.upbound.io) contra o MiniStack, via ProviderConfig
+# aws-ministack ja validado (providerconfig-aws-ministack.yaml).
+#
+# mode: Pipeline (obrigatorio no Crossplane v2 -- o modo classico
+# "spec.resources" direto nao existe mais) usando a Function
+# function-patch-and-transform (function-patch-and-transform.yaml).
+#
+# connectionDetails: expoe bucket_name/bucket_region como Secret de conexao
+# -- implementa o passo "Claim -> Secret (writeConnectionSecretToRef)" do
+# desenho em [[gitops-delivery-flow]] (aqui e o XR direto que escreve o
+# Secret, nao uma Claim separada, ver nota no XRD).
+#
+# writeConnectionSecretToRef (so no nivel do pipeline, nao no nivel do
+# recurso composto -- achado em 2026-12-03: a doc oficial mostra tambem
+# um writeConnectionSecretToRef por recurso, mas a versao real instalada
+# da function (v0.11.3) rejeita isso com "unknown name
+# writeConnectionSecretToRef" no tipo ComposedTemplate; o exemplo da doc
+# pode ser de outra versao da function). No v2, com o campo removido da
+# injecao automatica do XR, a funcao precisa receber explicitamente o
+# patch que propaga o nome do Secret pedido pelo XR
+# (spec.writeConnectionSecretToRef.name) pro Secret de verdade que ela
+# cria a partir dos `connectionDetails` de cada recurso composto.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: xs3buckets.aws-ministack
+  labels:
+    provider: aws-ministack
+spec:
+  compositeTypeRef:
+    apiVersion: platform.k8s-labs.io/v1alpha1
+    kind: XS3Bucket
+  mode: Pipeline
+  pipeline:
+    - step: patch-and-transform
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        writeConnectionSecretToRef:
+          patches:
+            - type: FromCompositeFieldPath
+              fromFieldPath: spec.writeConnectionSecretToRef.name
+              toFieldPath: name
+        resources:
+          - name: bucket
+            base:
+              # s3.aws.m.upbound.io (NAO s3.aws.upbound.io, que e a variante
+              # legada Cluster-scoped) -- achado em 2026-12-03: um XR
+              # Namespaced (v2) so pode compor recursos tambem Namespaced
+              # ("cannot apply cluster scoped composed resource ... for a
+              # namespaced composite resource"). O "m" no grupo e a
+              # variante namespaced/moderna que a Upbound publica em
+              # paralelo a cada recurso legado -- confirmado via
+              # `kubectl get crds | grep bucket` mostrando os dois grupos
+              # lado a lado, um Cluster outro Namespaced.
+              apiVersion: s3.aws.m.upbound.io/v1beta1
+              kind: Bucket
+              spec:
+                forProvider:
+                  region: us-east-1
+                # providerConfigRef.kind e obrigatorio aqui (achado em
+                # 2026-12-03: "spec.providerConfigRef.kind: Required value").
+                # Kind certo e "ClusterProviderConfig" (grupo aws.m.upbound.io),
+                # NAO "ProviderConfig" (grupo aws.upbound.io, usado pelos
+                # recursos Cluster-scoped legados) -- confirmado via
+                # `kubectl describe mrd buckets.s3.aws.m.upbound.io`, que
+                # mostra o default do campo sendo
+                # `{kind: ClusterProviderConfig, name: default}`. Precisou
+                # de um ClusterProviderConfig novo, nao so trocar o kind
+                # aqui (ver providerconfig-aws-ministack.yaml).
+                providerConfigRef:
+                  kind: ClusterProviderConfig
+                  name: aws-ministack
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: metadata.name
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.region
+                toFieldPath: spec.forProvider.region
+            connectionDetails:
+              - type: FromFieldPath
+                name: bucket_name
+                fromFieldPath: status.atProvider.id
+              - type: FromFieldPath
+                name: bucket_region
+                fromFieldPath: spec.forProvider.region

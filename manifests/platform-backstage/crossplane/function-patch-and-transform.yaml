@@ -1,0 +1,12 @@
+# Function necessaria pro modo Pipeline da Composition no Crossplane v2 --
+# diferente do v1, onde a Composition classica usava "spec.resources" direto,
+# o v2 exige uma Function instalada pra processar o pipeline de patches.
+# Pacote e versao (v0.11.3) confirmados no releases real do GitHub
+# (github.com/crossplane-contrib/function-patch-and-transform/releases) em
+# 2026-12-03, nao chutados -- mesma pratica ja usada pro provider-http.
+apiVersion: pkg.crossplane.io/v1
+kind: Function
+metadata:
+  name: function-patch-and-transform
+spec:
+  package: xpkg.crossplane.io/crossplane-contrib/function-patch-and-transform:v0.11.3
