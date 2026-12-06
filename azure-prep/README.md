@@ -27,3 +27,17 @@ Clone completo (repo pequeno, não é monorepo) do
 mesmo motivo do acima. Cobre VNet, subnets, peerings, associações de NSG/route table/NAT, e
 diagnostic settings (pode apontar pro Log Analytics Workspace) + role assignments (RBAC) no
 próprio recurso de rede.
+
+## azurerm-provider-examples/
+
+Snapshot parcial (sparse checkout) do [hashicorp/terraform-provider-azurerm](https://github.com/hashicorp/terraform-provider-azurerm)
+(repo do provider oficial, 35k+ commits — não clonado inteiro), clonado em 2026-12-06. Sem
+histórico git, mesmo motivo dos acima.
+
+Pastas trazidas:
+- `examples/storage` — storage account via recurso direto do provider (não módulo AVM)
+- `examples/azure-monitoring` — Azure Monitor (diagnostic settings, alertas)
+- `examples/log-analytics` — Log Analytics Workspace via recurso direto do provider
+
+Útil como contraponto aos módulos AVM acima: aqui são recursos `azurerm_*` crus, bom pra entender
+o que um módulo abstrai por baixo.
