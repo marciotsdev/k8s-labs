@@ -18,3 +18,12 @@ Módulos trazidos:
 - `avm/res/storage/storage-account` — storage account (blob/file/queue/table service)
 - `avm/res/operational-insights/workspace` — Log Analytics Workspace
 - `avm/res/authorization/role-assignment` — RBAC (role assignment em escopo de RG/sub/MG)
+
+## terraform-avm-virtualnetwork/
+
+Clone completo (repo pequeno, não é monorepo) do
+[Azure/terraform-azurerm-avm-res-network-virtualnetwork](https://github.com/Azure/terraform-azurerm-avm-res-network-virtualnetwork)
+(Azure Verified Module de rede em Terraform), clonado em 2026-12-06. Também sem histórico git,
+mesmo motivo do acima. Cobre VNet, subnets, peerings, associações de NSG/route table/NAT, e
+diagnostic settings (pode apontar pro Log Analytics Workspace) + role assignments (RBAC) no
+próprio recurso de rede.
