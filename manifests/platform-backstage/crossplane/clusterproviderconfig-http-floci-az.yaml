@@ -1,0 +1,18 @@
+# ClusterProviderConfig do provider-http apontando pra chamadas HTTP contra o floci-az
+# (mock da API data-plane do Cosmos DB, em http://192.168.15.79:4577).
+#
+# Mesmo padrao dual-group encontrado no provider-aws-s3: as Requests namespaced
+# (requests.http.m.crossplane.io) esperam por padrao um providerConfigRef do kind
+# ClusterProviderConfig/name "default" (confirmado via `kubectl describe mrd
+# requests.http.m.crossplane.io`), nao o ProviderConfig legado (http.crossplane.io).
+#
+# O floci-az nao exige nenhuma autenticacao (confirmado manualmente: aceita GET/POST
+# sem header Authorization) -- por isso credentials.source: None e suficiente, sem
+# precisar de Secret.
+apiVersion: http.m.crossplane.io/v1alpha2
+kind: ClusterProviderConfig
+metadata:
+  name: default
+spec:
+  credentials:
+    source: None

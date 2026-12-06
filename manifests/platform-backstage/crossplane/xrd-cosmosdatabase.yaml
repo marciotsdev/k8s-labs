@@ -1,0 +1,36 @@
+# XRD do XCosmosDatabase -- mesma abordagem do XS3Bucket (ver xrd-s3bucket.yaml):
+# Crossplane v2, scope Namespaced (substitui o padrao de Claim do v1), com
+# writeConnectionSecretToRef declarado manualmente no schema porque o v2 removeu
+# a injecao automatica desse campo pra XRs.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xcosmosdatabases.platform.k8s-labs.io
+spec:
+  scope: Namespaced
+  group: platform.k8s-labs.io
+  names:
+    kind: XCosmosDatabase
+    plural: xcosmosdatabases
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                databaseName:
+                  type: string
+                writeConnectionSecretToRef:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                  required:
+                    - name
+              required:
+                - databaseName

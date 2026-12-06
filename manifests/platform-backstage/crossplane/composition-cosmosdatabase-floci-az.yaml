@@ -1,0 +1,72 @@
+# Composition do XCosmosDatabase pro lado Azure/floci-az, usando o provider-http
+# (ja validado isoladamente com um Request de teste: CREATE/OBSERVE/REMOVE batendo
+# em http://192.168.15.79:4577/dbs, a API data-plane do Cosmos DB mockada pelo
+# floci-az -- sem autenticacao nenhuma, por isso o ClusterProviderConfig "default"
+# usa credentials.source: None).
+#
+# As mappings do Request usam jq (nao Go template) pra ler os valores de
+# spec.forProvider.payload -- por isso o unico campo que varia por XR e o
+# payload.body (que carrega o nome do banco em JSON); as mappings em si
+# (.payload.baseUrl, .payload.body.id) sao genericas e nao precisam de patch.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: xcosmosdatabases.floci-az
+  labels:
+    provider: floci-az
+spec:
+  compositeTypeRef:
+    apiVersion: platform.k8s-labs.io/v1alpha1
+    kind: XCosmosDatabase
+  mode: Pipeline
+  pipeline:
+    - step: patch-and-transform
+      functionRef:
+        name: function-patch-and-transform
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        writeConnectionSecretToRef:
+          patches:
+            - type: FromCompositeFieldPath
+              fromFieldPath: spec.writeConnectionSecretToRef.name
+              toFieldPath: name
+        resources:
+          - name: database
+            base:
+              apiVersion: http.m.crossplane.io/v1alpha2
+              kind: Request
+              spec:
+                forProvider:
+                  payload:
+                    baseUrl: http://192.168.15.79:4577/dbs
+                  mappings:
+                    - action: CREATE
+                      url: .payload.baseUrl
+                      body: |
+                        {
+                          id: .payload.body.id
+                        }
+                    - action: OBSERVE
+                      url: .payload.baseUrl + "/" + .payload.body.id
+                    - action: REMOVE
+                      url: .payload.baseUrl + "/" + .payload.body.id
+                providerConfigRef:
+                  kind: ClusterProviderConfig
+                  name: default
+            patches:
+              - type: FromCompositeFieldPath
+                fromFieldPath: metadata.name
+                toFieldPath: metadata.name
+              - type: FromCompositeFieldPath
+                fromFieldPath: spec.databaseName
+                toFieldPath: spec.forProvider.payload.body
+                transforms:
+                  - type: string
+                    string:
+                      type: Format
+                      fmt: '{"id": "%s"}'
+            connectionDetails:
+              - type: FromFieldPath
+                name: database_response
+                fromFieldPath: status.response.body
