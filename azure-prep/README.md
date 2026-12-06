@@ -1,0 +1,20 @@
+# azure-prep
+
+Material de referência pra estudo de IaC em Azure (vaga com requisitos de networking, storage,
+Azure Monitor, Log Analytics, Bicep, Terraform, IAM, Entra ID e RBAC, usando Azure DevOps).
+
+Não é código de produção do k8s-labs — é referência pra ler, adaptar e eventualmente simular
+localmente (ex. contra o floci-az), sem usar uma subscription Azure real.
+
+## bicep-avm-modules/
+
+Snapshot parcial (sparse checkout) do [Azure/bicep-registry-modules](https://github.com/Azure/bicep-registry-modules)
+(Azure Verified Modules — padrão oficial de módulos Bicep da Microsoft), clonado em 2026-12-06.
+Sem histórico git (removido de propósito pra não aninhar um repo dentro do outro) — é só o
+snapshot do momento do clone. Para atualizar, repetir o clone esparso com as mesmas pastas.
+
+Módulos trazidos:
+- `avm/res/network/virtual-network` — rede (VNet, subnets, peering)
+- `avm/res/storage/storage-account` — storage account (blob/file/queue/table service)
+- `avm/res/operational-insights/workspace` — Log Analytics Workspace
+- `avm/res/authorization/role-assignment` — RBAC (role assignment em escopo de RG/sub/MG)
