@@ -6,5 +6,10 @@
 - hosts: k8s_labs
   vars:
     k3s_token_file: "{{ secrets_dir }}/k3s_platform_backstage_token"
+    # Forgejo registry (platform-ci) e HTTP puro -- sem isso o pull da
+    # imagem do Backstage falha com "server gave HTTP response to HTTPS
+    # client" (ver k3s-cluster/defaults/main.yml).
+    k3s_insecure_registries:
+      - "192.168.15.70:3000"
   roles:
     - k3s-cluster
