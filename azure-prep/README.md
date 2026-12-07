@@ -18,6 +18,8 @@ Módulos trazidos:
 - `avm/res/storage/storage-account` — storage account (blob/file/queue/table service)
 - `avm/res/operational-insights/workspace` — Log Analytics Workspace
 - `avm/res/authorization/role-assignment` — RBAC (role assignment em escopo de RG/sub/MG)
+- `avm/res/network/application-gateway-web-application-firewall-policy` — WAF Policy (Application
+  Gateway), trazido em 2026-12-07
 
 ## terraform-avm-virtualnetwork/
 
@@ -41,3 +43,19 @@ Pastas trazidas:
 
 Útil como contraponto aos módulos AVM acima: aqui são recursos `azurerm_*` crus, bom pra entender
 o que um módulo abstrai por baixo.
+
+## terraform-avm-waf/
+
+Clone completo do
+[Azure/terraform-azurerm-avm-res-network-applicationgatewaywebapplicationfirewallpolicy](https://github.com/Azure/terraform-azurerm-avm-res-network-applicationgatewaywebapplicationfirewallpolicy)
+(Azure Verified Module de WAF Policy em Terraform), clonado em 2026-12-07. Sem histórico git,
+mesmo motivo dos acima. Cobre regras customizadas e managed rule sets (OWASP CRS) de WAF pra
+Application Gateway.
+
+## examples/service-principal-rbac/
+
+Exemplo próprio (não clonado de upstream), escrito em 2026-12-07: como um pipeline de CI/CD
+autentica no Azure via Service Principal e recebe RBAC em escopo mínimo (role de dados, não
+Contributor). Cobre a diferença real entre Bicep (não cria o SP em si, só concede RBAC a um SP já
+existente — criação de objeto do Entra ID não é um recurso ARM) e Terraform (provider `azuread`
+cria o SP de ponta a ponta). Ver README próprio na pasta.
