@@ -1,10 +1,16 @@
 # Fase 5 do projeto Cilium ClusterMesh (2026-12-01) -- fecha o gap do
 # disparo automatico do DAST (OWASP ZAP) apos o Argo CD sincronizar a app
 # "backstage" com sucesso. O webhook aponta direto pra NodePort do
-# EventListener no k8s-ci (192.168.15.70:31395) via LAN -- mesma decisao
-# de exposicao usada pro clustermesh-apiserver (NodePort, nao LoadBalancer),
-# nao pelo tunel do ClusterMesh (ver [[k8s-labs-next-evolution]] pra racional
-# completo de por que NodePort e nao Cilium global service aqui).
+# EventListener no k8s-ci via LAN -- mesma decisao de exposicao usada pro
+# clustermesh-apiserver (NodePort, nao LoadBalancer), nao pelo tunel do
+# ClusterMesh (ver [[k8s-labs-next-evolution]] pra racional completo de por
+# que NodePort e nao Cilium global service aqui).
+#
+# Porta atualizada em 2026-12-09: reinstalacao do Tekton apos o rebuild do
+# k8s-ci (crise de disco fisico) gerou NodePort novo (era 31395, agora
+# 31457) -- essa porta e dinamica e pode mudar de novo em qualquer
+# reinstalacao do EventListener, conferir sempre via
+# `kubectl --context k8s-ci get svc -A | grep forgejo-listener`.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -16,7 +22,7 @@ metadata:
     app.kubernetes.io/part-of: argocd
 data:
   service.webhook.k8s-ci-dast: |
-    url: http://192.168.15.70:31395
+    url: http://192.168.15.70:31457
     headers:
     - name: X-Argocd-App
       value: backstage

@@ -48,7 +48,6 @@
 | k8s-ci-w1 | 2023 | .72 | 4 | 12GB | 120GB + 60GB (Longhorn) | data02-thin | k3s agent, nó de storage Longhorn |
 | k8s-ci-w2 | 2024 | .73 | 4 | 12GB | 120GB + 60GB (Longhorn) | data02-thin | k3s agent, nó de storage Longhorn |
 | k8s-ci-w3 | 2035 | .84 | 4 | 12GB | 120GB + 60GB (Longhorn) | data02-thin | k3s agent, adicionado 2026-12-01 só pro Longhorn (numberOfReplicas=3) |
-| nfs-ganesha | 2028 | .77 | 2 | 2GB | 40GB | data02-thin | Storage NFS p/ workspace Tekton — **em transição pro Longhorn, não decomissionado ainda** |
 | postgres-shared-1 | 2032 | .81 | 2 | 3GB | 30GB | data02-thin | Postgres HA (Patroni+etcd), standalone |
 | postgres-shared-2 | 2033 | .82 | 2 | 3GB | 30GB | data02-thin | Postgres HA (Patroni+etcd), standalone |
 | postgres-shared-3 | 2034 | .83 | 2 | 3GB | 30GB | data02-thin | Postgres HA (Patroni+etcd) + HAProxy, standalone |
@@ -89,17 +88,20 @@ ver `manifests/platform-ci/cilium/values.yaml`). Conteúdo declarado em `manifes
 - **Pipeline `dast-scan`**: OWASP ZAP baseline — **gatilho automático desde 2026-12-02**
   (Trigger `argocd-dast-trigger` + `TriggerTemplate dast-scan-template`, disparado via webhook do
   Argo CD Notifications do k8s-backstage, roteado através do Cilium ClusterMesh). EventListener
-  exposto via `NodePort` (`192.168.15.70:31395`, porta pode variar em reinstalação).
+  exposto via `NodePort` (`192.168.15.70:31457` desde a reinstalação de 2026-12-09, era `31395`
+  antes do rebuild do k8s-ci -- porta pode variar em reinstalação, conferir sempre via
+  `kubectl --context k8s-ci get svc -A | grep forgejo-listener`).
 - **Renovate** (CronJob) — só fala HTTP com o Forgejo (token de um usuário bot `renovate-bot`
   dedicado, recriado em 2026-11-29 via API admin, sem login interativo). Rodando normalmente.
 - **kube-bench** (CronJobs x3, suspenso) — audita o control plane/kubelet deste cluster.
 - **Pruner** (CronJob) — limpeza de PipelineRuns antigos.
 - **RuntimeClass gVisor**.
-- **Storage do workspace Tekton (`shared-data`), em transição (2026-12-01)**:
+- **Storage do workspace Tekton (`shared-data`)**:
   - `StorageClass longhorn-tekton` (Longhorn, `ReadWriteMany` via Share Manager/NFS-Ganesha
-    interno automático, `numberOfReplicas=3`) — **ativa nos dois `TriggerTemplate`s hoje**.
-  - `StorageClass nfs-tekton` (csi-driver-nfs → VM `nfs-ganesha`) — mantida no repo, não usada
-    pelos pipelines ativos, só decomissionada depois de validar o Longhorn com mais carga/tempo.
+    interno automático, `numberOfReplicas=3`) — ativa nos dois `TriggerTemplate`s.
+  - VM `nfs-ganesha` **decomissionada em 2026-12-09** (destruída via Terraform, role/inventário
+    Ansible removidos) -- era vítima do disco físico degradado descoberto em 2026-12-08 (ver
+    [[k8s-labs-componentes-operacao]]), e o Longhorn já estava validado havia tempo suficiente.
 - **Longhorn** (Helm, `longhorn/values.yaml`, chart 1.13.0) — storage distribuído/replicado entre
   `k8s-ci-w1/w2/w3` (disco dedicado `/var/lib/longhorn` em cada um, via roles `nfs-client` +
   `longhorn-disk`). Control-plane roda o `longhorn-manager` mas nunca é nó de storage
@@ -138,13 +140,10 @@ repo `gitops-manifests` (consumido via Argo CD):
 | ministack | Emulador AWS (Lambda/SQS/DynamoDB/S3) | Alvo de validação do Crossplane (MiniStack provider, **ainda não implementado**) |
 | floci-az | Emulador Azure | Bloqueado pro Crossplane oficial (providers Upjet só falam ARM real) — alternativa `provider-http` avaliada, pendente docs da API |
 | wazuh | SIEM — Manager+Indexer+Dashboard v4.14 | Agente Ansible em todos os hosts do lab; SCA ativo (vai substituir o Lynis após validação) |
-| nfs-ganesha | Storage NFS pro workspace Tekton | Em transição pro Longhorn — ver seção 2. Não decomissionada ainda. |
 | postgres-shared-1/2/3 | Postgres HA compartilhado (Patroni+etcd+HAProxy) | Hoje só o Forgejo migrado; Backstage e futuro Keycloak ficam pra depois |
 
 ## 5. Pendente / planejado (não implementado ainda)
 
-- **Decomissionar NFS-Ganesha** — só depois de validar o Longhorn com carga real/mais tempo
-  (mesmo padrão de sequenciamento já usado com Wazuh SCA vs Lynis).
 - **Migrar Backstage pro Postgres HA compartilhado** — Forgejo já migrado, Backstage continua
   isolado no Postgres dele próprio.
 - **Crossplane** — decidido co-localizar com Argo CD em `k8s-backstage` (mecanismo de
