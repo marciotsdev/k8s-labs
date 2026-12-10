@@ -1,0 +1,49 @@
+# Keycloak -- SSO do Backstage, hospedado no cluster k8s-tools (nao no
+# k8s-backstage -- decisao de 2026-12-10, servico de identidade e
+# compartilhado, nao especifico de uma app). Valores completos/comentados
+# em manifests/platform-tools/keycloak/values.yaml (documentacao -- o
+# Argo CD nao le esse arquivo direto, fonte Helm nao e um repo git).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: keycloak
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://charts.bitnami.com/bitnami
+    chart: keycloak
+    targetRevision: 25.2.0
+    helm:
+      releaseName: keycloak
+      values: |
+        image:
+          repository: bitnamilegacy/keycloak
+        auth:
+          adminUser: admin
+          existingSecret: keycloak-admin-secret
+          passwordSecretKey: admin-password
+        postgresql:
+          enabled: false
+        externalDatabase:
+          host: "192.168.15.81"
+          port: 5000
+          user: keycloak
+          database: keycloak
+          existingSecret: keycloak-db-secret
+          existingSecretPasswordKey: password
+        service:
+          type: LoadBalancer
+          # porta 80 colide com o Traefik (ingress padrao do k3s, ja ocupa
+          # 80/443 em todos os nos via svclb proprio) -- achado real,
+          # 2026-12-10, mesmo tipo de conflito documentado pro SSH do
+          # Forgejo (porta 22 vs sshd do SO).
+          ports:
+            http: 8880
+  destination:
+    server: https://192.168.15.85:6443
+    namespace: keycloak
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
