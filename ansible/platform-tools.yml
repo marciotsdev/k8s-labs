@@ -1,0 +1,9 @@
+---
+# Cluster de plataforma separado: ferramentas compartilhadas de
+# observability (Prometheus/Grafana/Kiali) e SSO (Keycloak), fora do
+# k8s-ci (CI/build) e do k8s-backstage (app) -- criado em 2026-12-10.
+- hosts: k8s_labs
+  vars:
+    k3s_token_file: "{{ secrets_dir }}/k3s_platform_tools_token"
+  roles:
+    - k3s-cluster
