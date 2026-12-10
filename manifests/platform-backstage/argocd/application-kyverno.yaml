@@ -1,0 +1,31 @@
+# Kyverno (policy engine) -- primeiro Helm release gerenciado centralmente pelo
+# Argo CD em vez de "ssh + helm install" manual num host (decisao de 2026-12-10,
+# motivada pelo numero de instalacoes Helm soltas acumuladas no ambiente).
+# Cluster k8s-ci registrado via `argocd cluster add k8s-ci` -- primeira Application
+# deste projeto que usa destination != in-cluster.
+#
+# ServerSideApply=true obrigatorio -- alguns CRDs do Kyverno (mutatingpolicies,
+# clusterpolicies) tem schema grande o suficiente pra estourar o limite de
+# 262144 bytes da annotation last-applied-configuration do apply client-side
+# (achado real, 2026-12-10). Recomendacao oficial do proprio Kyverno pra
+# instalacao via Argo CD.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://kyverno.github.io/kyverno/
+    chart: kyverno
+    targetRevision: 3.10.0
+    helm:
+      releaseName: kyverno
+  destination:
+    server: https://192.168.15.70:6443
+    namespace: kyverno
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

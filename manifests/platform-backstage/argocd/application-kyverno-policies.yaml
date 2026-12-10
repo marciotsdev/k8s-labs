@@ -1,0 +1,28 @@
+# Baseline de Pod Security Standards (privileged, run-as-non-root, host-path etc)
+# via chart oficial kyverno-policies -- validationFailureAction em Audit (so
+# reporta violacao) ate confirmar que nada quebra; mudar pra Enforce depois de
+# validado (decisao de 2026-12-10). Sync-wave 1 garante que roda DEPOIS do
+# Kyverno core (CRDs/webhooks precisam existir primeiro).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno-policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: default
+  source:
+    repoURL: https://kyverno.github.io/kyverno/
+    chart: kyverno-policies
+    targetRevision: 3.10.0
+    helm:
+      releaseName: kyverno-policies
+      values: |
+        validationFailureAction: Audit
+  destination:
+    server: https://192.168.15.70:6443
+    namespace: kyverno
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
