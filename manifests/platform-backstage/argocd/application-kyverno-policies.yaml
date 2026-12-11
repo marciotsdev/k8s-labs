@@ -20,6 +20,15 @@ spec:
       releaseName: kyverno-policies
       values: |
         validationFailureAction: Audit
+        # Fail (default do chart) faz o webhook bloquear QUALQUER criacao de
+        # pod no cluster se o kyverno-admission-controller ficar indisponivel
+        # (mesmo que so momentaneamente) -- contraria a intencao do modo
+        # Audit, que deveria nunca travar nada. Achado real, 2026-12-11:
+        # Kyverno reiniciou sozinho durante um build pesado do Tekton
+        # (pressao de memoria no node) e bloqueou os proximos passos do
+        # mesmo PipelineRun ("no endpoints available for service
+        # kyverno-svc"), mesmo com as policies em Audit.
+        failurePolicy: Ignore
   destination:
     server: https://192.168.15.70:6443
     namespace: kyverno
