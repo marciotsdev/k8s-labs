@@ -5,5 +5,13 @@
 - hosts: k8s_labs
   vars:
     k3s_token_file: "{{ secrets_dir }}/k3s_platform_tools_token"
+    # Flannel -> Cilium, 2026-12-11. Mesmo motivo do k8s-ci (nao e
+    # NetworkPolicy -- k8s-tools nao tem multi-tenancy por namespace --
+    # e so consistencia com os outros dois clusters do lab e deixar a
+    # porta aberta pra ClusterMesh no futuro se algum dia fizer sentido).
+    # disable-network-policy evita o controlador de NetworkPolicy nativo
+    # do k3s competir com o do Cilium.
+    k3s_flannel_backend: "none"
+    k3s_disable_network_policy: true
   roles:
     - k3s-cluster

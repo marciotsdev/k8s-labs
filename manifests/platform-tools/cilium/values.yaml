@@ -1,0 +1,19 @@
+# Cilium no k8s-tools (2026-12-11) -- mesmo chart/versao dos outros dois
+# clusters (cilium-1.20.5, ver manifests/platform-backstage/cilium/values.yaml
+# e manifests/platform-ci/cilium/values.yaml) de proposito: nenhuma
+# necessidade real de ClusterMesh aqui (k8s-tools nao troca trafego de
+# Pod cross-cluster com ninguem -- Keycloak/Grafana/Prometheus/Kiali sao
+# consumidos via Service LoadBalancer/IP de no, igual Forgejo/Argo CD/
+# Tekton ja sao hoje), mas o cluster.id unico fica certo desde a
+# instalacao pra nao repetir o retrofit que o k8s-backstage precisou
+# (instalado sem isso em 23/11, exigiu helm upgrade depois).
+cni:
+  binPath: /var/lib/rancher/k3s/agent/opt/cni/bin
+  confPath: /var/lib/rancher/k3s/agent/etc/cni/net.d
+k8sServiceHost: 192.168.15.85
+k8sServicePort: 6443
+operator:
+  replicas: 1
+cluster:
+  name: k8s-tools
+  id: 3
