@@ -186,7 +186,21 @@ spec:
           buildah run "$ctr" -- yarn global add clinic
         fi
 
-        buildah config --entrypoint '["node", "packages/backend", "--config", "app-config.yaml"]' "$ctr"
+        # ACHADO REAL (2026-12-10/11): faltava "--config app-config.production.yaml"
+        # aqui -- o Dockerfile oficial do Backstage sempre carrega os dois
+        # arquivos juntos (production.yaml sobrescreve dev-defaults do
+        # app-config.yaml base), mas esta Task so passava o primeiro desde
+        # sempre. Consequencia dupla, so descoberta ao integrar o Keycloak:
+        # (1) qualquer config que so existisse em app-config.production.yaml
+        # nunca entrava em vigor (ex.: auth.providers.oidc, "No auth
+        # provider registered for 'oidc'" mesmo com o modulo certo
+        # registrado); (2) o override de catalog.locations (examples com
+        # caminho "./examples/..." correto pro layout de producao) tambem
+        # nunca aplicava -- o app-config.yaml base usa "../../examples/..."
+        # (relativo a packages/backend, certo so em dev local), que em
+        # producao (CWD /app) resolve pra fora da imagem (warning real:
+        # "file /examples/org.yaml does not exist").
+        buildah config --entrypoint '["node", "packages/backend", "--config", "app-config.yaml", "--config", "app-config.production.yaml"]' "$ctr"
 
         IMAGE_REF="$(params.image-url):latest"
         buildah commit "$ctr" "$IMAGE_REF"
