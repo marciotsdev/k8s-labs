@@ -40,6 +40,16 @@ spec:
           # Forgejo (porta 22 vs sshd do SO).
           ports:
             http: 8880
+        # replicaCount=1 (default do chart) nao precisa de cache distribuido
+        # via JGroups/Infinispan -- sem isso, todo boot (ex.: apos reboot do
+        # host, 2026-12-11) perdia ~20s tentando descobrir um pod anterior
+        # que nao existe mais ("too many JOIN attempts: becoming singleton")
+        # antes de seguir o boot normal, as vezes passando do liveness.
+        extraEnvVars:
+          - name: KC_CACHE
+            value: local
+        livenessProbe:
+          initialDelaySeconds: 240
   destination:
     server: https://192.168.15.85:6443
     namespace: keycloak
