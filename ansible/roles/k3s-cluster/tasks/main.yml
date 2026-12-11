@@ -49,6 +49,25 @@
   become: true
   notify: "restart k3s"
 
+# Achado em 2026-12-11 (migracao Flannel->Cilium no k8s-tools, cluster sem
+# gVisor): mesmo bug ja catalogado pro gVisor no k8s-ci (containerd cai no
+# path generico /etc/cni/net.d, sempre vazio, em vez do path real do k3s --
+# "cni plugin not initialized" apesar do Cilium saudavel), so que aqui SEM
+# nenhum config.toml.tmpl customizado -- o k3s deste cluster (versao mais
+# nova, gera config-v3.toml.tmpl com os plugins CRI divididos em
+# io.containerd.cri.v1.*) simplesmente nao injeta a secao de CNI no
+# config.toml padrao quando flannel-backend=none. "copy:" de proposito
+# (mesmo motivo do arquivo do gVisor): a sintaxe de template do Go dentro
+# do arquivo colide com o Jinja2 se processado como "template:".
+- name: Register the Cilium CNI path for containerd (k3s v3-style configs without gVisor)
+  when: k3s_flannel_backend == "none" and not k3s_install_gvisor
+  copy:
+    src: cilium-cni-config-v3.toml.tmpl
+    dest: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl
+    mode: "0644"
+  become: true
+  notify: "{{ 'restart k3s' if k3s_role == 'server' else 'restart k3s-agent' }}"
+
 # gVisor (runsc): runtime alternativo que roda cada pod dentro de um kernel
 # de espaco de usuario, isolando syscalls do kernel real do host. Avaliado
 # em 2026-11-19 como camada extra de isolamento pras Tasks test/sast/sca

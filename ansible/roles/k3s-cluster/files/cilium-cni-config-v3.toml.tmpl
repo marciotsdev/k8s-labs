@@ -1,0 +1,18 @@
+{{ template "base" . }}
+
+# Achado em 2026-12-11 (migracao Flannel->Cilium no k8s-tools): mesmo bug ja
+# documentado pro gVisor no k8s-ci (ver gvisor-containerd-config.toml.tmpl),
+# mas desta vez sem nenhum template customizado envolvido -- o k3s deste
+# cluster (versao mais nova, gera config-v3.toml.tmpl com os plugins CRI
+# divididos em io.containerd.cri.v1.*, diferente do io.containerd.grpc.v1.cri
+# legado usado pelo k8s-ci/k8s-backstage) simplesmente NAO inclui a secao
+# [plugins...cri.v1.runtime.cni] no config.toml padrao quando flannel-backend
+# = none, mesmo sem template customizado nenhum -- containerd cai no default
+# generico (/etc/cni/net.d, sempre vazio neste lab) e "cni plugin not
+# initialized" nunca resolve sozinho, mesmo com o Cilium rodando saudavel
+# (confirmado via "crictl info": PluginConfDir apontava pro path generico).
+# NUNCA escrever chaves duplas literais dentro de um comentario deste
+# arquivo (a sintaxe de template do Go) -- quebra o parser com panic.
+[plugins.'io.containerd.cri.v1.runtime'.cni]
+  bin_dir = "/var/lib/rancher/k3s/agent/opt/cni/bin"
+  conf_dir = "/var/lib/rancher/k3s/agent/etc/cni/net.d"
