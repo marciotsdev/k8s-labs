@@ -34537,6 +34537,17 @@ subjects:
 ---
 apiVersion: v1
 data:
+  # SSO via Keycloak, realm "backstage" (mesmo realm do Backstage -- client
+  # novo "argocd" nele), adicionado em 2026-12-14. clientSecret vem do
+  # Secret argocd-secret (chave oidc.keycloak.clientSecret), nunca em texto
+  # puro aqui -- mesmo padrao ja usado pro client-secret do Backstage.
+  url: https://192.168.15.71:8443
+  oidc.config: |
+    name: Keycloak
+    issuer: http://192.168.15.85:8880/realms/backstage
+    clientID: argocd
+    clientSecret: $argocd-secret:oidc.keycloak.clientSecret
+    requestedScopes: ["openid", "profile", "email"]
   resource.customizations.ignoreResourceUpdates.ConfigMap: |
     jqPathExpressions:
       # Ignore the cluster-autoscaler status
@@ -34665,6 +34676,13 @@ metadata:
   name: argocd-notifications-cm
 ---
 apiVersion: v1
+data:
+  # SSO via Keycloak (2026-12-14): usuario autenticado via OIDC vira
+  # readonly por padrao; admin so pra quem estiver explicitamente listado
+  # aqui por e-mail (claim padrao do token OIDC).
+  policy.default: role:readonly
+  policy.csv: |
+    g, user_entity@lab.local, role:admin
 kind: ConfigMap
 metadata:
   labels:
