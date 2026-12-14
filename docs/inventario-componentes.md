@@ -2,10 +2,10 @@
 
 > Levantado originalmente em 2026-11-25 a partir do estado declarado em `terraform/*.tfvars`,
 > `ansible/inventory/*.ini` e `manifests/` + `gitops-manifests/`, validado contra o cluster vivo
-> no mesmo dia. **Atualizado em 2026-12-11** com tudo que mudou desde a última revisão (02/12):
-> crise de disco físico e reconstrução completa do `k8s-ci` (06-09/12), Tekton Chains+Cosign,
-> Kyverno, cluster `k8s-tools` novo, Argo CD estendido pra multi-cluster, Keycloak (em validação
-> final), recuperação do Forgejo/Backstage.
+> no mesmo dia. **Atualizado em 2026-12-14** com tudo que mudou desde a última revisão (11/12):
+> CNI do `k8s-tools` migrado de Flannel pra Cilium, e **SSO completo via Keycloak** nas três
+> ferramentas principais do lab (Backstage, Argo CD, Forgejo) — validado de ponta a ponta, login
+> real em cada uma.
 > Serve de base factual para os diagramas de arquitetura e fluxo de entrega.
 
 ## 0. Mudanças desde 2026-12-02 (resumo)
@@ -28,13 +28,28 @@
   cluster k3s do lab, ferramentas de plataforma compartilhadas: observability + SSO). **Keycloak**
   instalado no `k8s-tools`. Falco, agente Wazuh e kube-bench reinstalados no `k8s-ci` novo.
   `ministack` reprovisionada (role Ansible reaplicada).
-- **2026-12-11**: Integração Backstage↔Keycloak (OIDC) — backend e frontend prontos e buildados,
-  validação final (sync + login real) pendente pra próxima sessão. Dois bugs reais de
-  infraestrutura achados e corrigidos no caminho: a Task de build do Backstage nunca carregava
-  `app-config.production.yaml` (afetava qualquer config só declarada lá, inclusive auth e
-  catálogo), e o `failurePolicy: Fail` padrão do Kyverno bloqueava criação de pods no cluster
-  inteiro sempre que o admission controller ficava momentaneamente indisponível (corrigido pra
-  `Ignore`).
+- **2026-12-11**: Integração Backstage↔Keycloak (OIDC) iniciada — backend e frontend buildados,
+  validação final pendente. Dois bugs reais de infraestrutura achados e corrigidos no caminho: a
+  Task de build do Backstage nunca carregava `app-config.production.yaml` (afetava qualquer config
+  só declarada lá, inclusive auth e catálogo), e o `failurePolicy: Fail` padrão do Kyverno
+  bloqueava criação de pods no cluster inteiro sempre que o admission controller ficava
+  momentaneamente indisponível (corrigido pra `Ignore`). No mesmo dia, **CNI do `k8s-tools`
+  migrado de Flannel pra Cilium** (consistência com os outros dois clusters) — migração mais
+  acidentada das três feitas no lab, 4 bugs reais em cadeia (agents nunca reiniciados deixando o
+  Flannel sobreviver, containerd não injetando o path do CNI mesmo sem gVisor, resíduo de iptables
+  do `kube-router` com IPs antigos bloqueando egress, e um pod preso num sandbox zumbi mascarado
+  como "Running").
+- **2026-12-13/14**: **SSO fechado de ponta a ponta nas três ferramentas principais do lab** —
+  Backstage, Argo CD e Forgejo, todos autenticando contra o mesmo Keycloak (realm `backstage`).
+  Cada um exigiu um achado real diferente: no Backstage, a tela de login customizada (New Frontend
+  System) precisava de uma `ApiRef` OAuth2 criada na mão (não existe uma pronta pra OIDC genérico)
+  e do formato certo de `params` no `ApiBlueprint.make` (erro só aparece em runtime, não no build),
+  além de `auth.session.secret` nunca ter sido configurado (sem isso, o backend nunca liga o
+  middleware de sessão que o fluxo OAuth exige). No Argo CD, o RBAC por e-mail não funcionava
+  porque ele só confere a claim `groups` por padrão (precisa de `scopes: [groups, email]`
+  explícito). No Forgejo, a integração só é possível via CLI (`forgejo admin auth add-oauth`
+  dentro do pod) — não tem API REST pra isso. Conta `marcio` (criada automaticamente no primeiro
+  login via cada SSO) promovida a admin no Forgejo.
 
 ## 0b. Achados da validação ao vivo (histórico, 2026-11-25)
 
@@ -90,6 +105,10 @@ reinstalado explicitamente. Conteúdo declarado em `manifests/platform-ci/`:
   mirror/webhooks/deploy-keys do zero. **Autenticação de push**: conta de serviço dedicada
   `git-automation` (não o admin) nos 4 repos principais — token HTTP não funciona pra push nesta
   versão do Forgejo (`forgejo/forgejo:15.0.12-rootless`), só Basic Auth com senha real.
+  **SSO via Keycloak validado em 2026-12-14** — fonte de autenticação OAuth2/OIDC registrada via
+  CLI (`forgejo admin auth add-oauth`, sem API REST equivalente), client `forgejo` no realm
+  `backstage`. Primeiro login via Keycloak cria a conta local automaticamente (testado com o
+  usuário `marcio`, depois promovido a admin).
 - **Tekton Pipelines + Triggers + Dashboard** (`tekton/pipelines-release.yaml`,
   `triggers-release.yaml`, `dashboard-release.yaml`) — reinstalado 2026-12-09.
 - **Tekton Chains + Cosign** (`tekton/chains/`, release oficial sem versão fixada) — assina
@@ -140,6 +159,13 @@ k3s via `ansible/roles/k3s-cluster`, CNI Cilium. **Nunca afetado pela crise de d
   - `in-cluster` (o próprio k8s-backstage)
   - `k8s-ci` (`https://192.168.15.70:6443`) — hospeda Kyverno
   - `k8s-tools` (`https://192.168.15.85:6443`) — hospeda Keycloak
+
+  **SSO via Keycloak validado em 2026-12-14** (`oidc.config` nativo no `argocd-cm`, sem precisar de
+  Dex) — client `argocd` no realm `backstage`, segredo referenciado via
+  `$argocd-secret:oidc.keycloak.clientSecret` (nunca em texto puro no ConfigMap). RBAC
+  (`argocd-rbac-cm`): `policy.default: role:readonly` pra qualquer autenticado, admin explícito só
+  pro e-mail cadastrado — exige `scopes: '[groups, email]'` (por padrão o Argo CD só confere a
+  claim `groups` do token, não o e-mail). Testado com sync real de uma Application.
 - **Applications**: `application-backstage`, `application-test-app`,
   `application-multi-stage-namespaces`, `application-multi-stage-isolation`, `application-kyverno`,
   `application-kyverno-policies`, `application-keycloak` — as 3 últimas usam fonte **Helm** (não
@@ -150,9 +176,10 @@ k3s via `ansible/roles/k3s-cluster`, CNI Cilium. **Nunca afetado pela crise de d
   precisa recadastrar via API depois de qualquer reinstall do Forgejo.
 - **Backstage**: Deployment+PVC, Postgres próprio (não migrado pro Postgres HA compartilhado).
   **Recuperado em 2026-12-10/11** de um `ImagePullBackOff` de ~3 dias (efeito colateral silencioso
-  do rebuild do `k8s-ci`, só percebido ao acessar a app de verdade). **Integração SSO com Keycloak
-  em andamento** (ver seção do k8s-tools) — backend (`auth.providers.oidc`) e frontend (tela de
-  login com opção Keycloak, New Frontend System) prontos e buildados, falta validar login real.
+  do rebuild do `k8s-ci`, só percebido ao acessar a app de verdade). **SSO com Keycloak validado de
+  ponta a ponta em 2026-12-14** (`auth.providers.oidc` no backend + tela de login customizada no
+  New Frontend System) — login real testado no navegador, identidade resolvida (`User Entity:
+  marcio`). Provider `guest` ainda mantido como fallback (remover é decisão pendente).
 - **Crossplane** — confirmado **intacto** (nunca precisou de rebuild). Core + `function-patch-and-transform`
   + providers (`provider-aws-s3`/`dynamodb`/`family-aws`/`http`). Dois lados implementados e
   validados: `XS3Bucket` (AWS/MiniStack) e `XCosmosDatabase` (Azure/floci-az via `provider-http`).
@@ -164,18 +191,21 @@ k3s via `ansible/roles/k3s-cluster`, CNI Cilium. **Nunca afetado pela crise de d
 
 Criado em 2026-12-10 (`terraform/platform-tools/`, `ansible/platform-tools.yml`) — motivado pelo
 planejamento do Keycloak: serviço de identidade é compartilhado, não específico de uma app, cabe
-melhor num cluster de plataforma à parte em vez de dentro do k8s-backstage. k3s puro via
-`ansible/roles/k3s-cluster` (CNI default Flannel por enquanto — decisão sobre Cilium adiada pra
-quando a próxima ferramenta real for instalada; **sem necessidade de ClusterMesh**, toda
-comunicação cross-cluster deste lab já usa `Service LoadBalancer`/IP de nó na LAN plana). Registrado
-no Argo CD como cluster externo.
+melhor num cluster de plataforma à parte em vez de dentro do k8s-backstage. k3s via
+`ansible/roles/k3s-cluster`, **CNI Cilium (migrado de Flannel em 2026-12-11)**, por consistência
+com os outros dois clusters — **sem necessidade de ClusterMesh**, toda comunicação cross-cluster
+deste lab já usa `Service LoadBalancer`/IP de nó na LAN plana. Registrado no Argo CD como cluster
+externo.
 
 - **Keycloak** (Helm, `bitnami/keycloak` 25.2.0 — imagem movida pro registry `bitnamilegacy` pela
   Bitnami em 2025, override necessário). Banco no Postgres HA compartilhado (role/database
   `keycloak` criados a mão via `psql`, sem automação Ansible). Exposto via `Service LoadBalancer`
   HTTP puro (mesmo padrão do Forgejo), porta `8880` (porta `80` default colide com o Traefik do
-  próprio k3s). `http://192.168.15.85:8880`. Realm `backstage`, Client confidential `backstage`
-  criados via API Admin. **Status: funcional, validação do login via Backstage pendente**.
+  próprio k3s). `http://192.168.15.85:8880`. Realm `backstage` com 3 clients confidential:
+  `backstage`, `argocd`, `forgejo` (um por ferramenta integrada). `KC_CACHE: local` (réplica
+  única não precisa de cache distribuído via JGroups — sem isso, todo boot perdia ~20s tentando
+  formar cluster com um pod anterior inexistente). **Status: SSO validado de ponta a ponta em
+  2026-12-14, nas três ferramentas (ver seções 2 e 3)**.
 
 ## 5. VMs standalone (fora de qualquer cluster k3s)
 
@@ -189,18 +219,22 @@ no Argo CD como cluster externo.
 
 ## 6. Pendente / planejado (não implementado ainda)
 
-- **Validar o login real via Keycloak** no Backstage (sync do Argo CD + teste no navegador) —
-  código pronto, falta só esse passo.
-- **Decidir se remove o provider `guest`** do Backstage depois do Keycloak validado (hoje mantido
-  como fallback).
+- **Decidir se remove o provider `guest`** do Backstage agora que o Keycloak está validado (hoje
+  mantido como fallback).
+- **Integrar mais ferramentas no SSO**: Tekton Dashboard, Wazuh e Semaphore ainda usam login
+  próprio/local — fora do escopo do trabalho de 2026-12-14 (só Backstage, Argo CD e Forgejo).
 - **Migrar Backstage pro Postgres HA compartilhado** — ainda isolado no Postgres dele próprio.
-- **APIM open source** (Kong/APISIX/Tyk/KrakenD cotados) — planejamento de estudo iniciado em
-  2026-12-11, nenhuma decisão de produto ou escopo (quais APIs ficariam atrás dele) tomada ainda.
+- **APIM open source**: pesquisa com fontes oficiais feita em 2026-12-12 (lista de conformidade do
+  Gateway API do k8s.io, licenciamento de cada projeto) — **Gravitee emergiu como favorito**
+  (único, junto do Kong/Traefik/Envoy Gateway, com conformidade oficial do Gateway API *e*
+  developer portal open source/Apache 2.0, diferente do Kong que trava isso no Konnect/Enterprise).
+  Achado técnico relevante: o Gravitee Kubernetes Operator não substitui o APIM, é um cliente dele
+  — precisa primeiro do Gateway+Management API+Console+Portal rodando (MongoDB, não reaproveita o
+  Postgres HA do lab). Nenhuma decisão final de produto nem implementação iniciada.
 - **Grafana + Prometheus + Kiali** — planejados pro `k8s-tools`, não implementados.
 - **Velero** (backup/snapshot, integração nativa com snapshots do Longhorn).
 - **cert-manager** — automatizar TLS do Ingress (hoje autoassinado manual onde existe Ingress;
   a maioria dos serviços do lab usa `Service LoadBalancer` HTTP puro, sem TLS nenhum).
-- **Decidir Cilium no k8s-tools** — adiado pra quando a próxima ferramenta real for instalada lá.
 
 ## 7. Fora de escopo deste levantamento
 
