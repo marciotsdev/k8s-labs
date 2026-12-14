@@ -34683,6 +34683,12 @@ data:
   policy.default: role:readonly
   policy.csv: |
     g, user_entity@lab.local, role:admin
+  # Por padrao o Argo CD so confere a claim "groups" do token contra o
+  # policy.csv -- sem isso, "g, <email>, role:admin" nunca bate (ele tenta
+  # casar pelo "sub", um UUID, e nega tudo). Achado real em 2026-12-14,
+  # confirmado pela mensagem de erro no proprio UI ("permission denied...
+  # sub: <uuid>").
+  scopes: '[groups, email]'
 kind: ConfigMap
 metadata:
   labels:
