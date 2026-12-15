@@ -1,0 +1,26 @@
+# node-exporter standalone no k8s-ci -- 2026-12-15, extensao da coleta
+# centralizada do Prometheus (k8s-tools) pros outros 2 clusters do lab.
+# hostNetwork=true (default do chart) expoe cada node na propria IP real
+# da LAN, porta 9100 -- nao precisa de Service/LoadBalancer, o Prometheus
+# central escraa direto via static_configs (ver
+# application-kube-prometheus-stack.yaml, additionalScrapeConfigs).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: node-exporter-k8s-ci
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: prometheus-node-exporter
+    targetRevision: 6.0.0
+    helm:
+      releaseName: node-exporter
+  destination:
+    server: https://192.168.15.70:6443
+    namespace: monitoring
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

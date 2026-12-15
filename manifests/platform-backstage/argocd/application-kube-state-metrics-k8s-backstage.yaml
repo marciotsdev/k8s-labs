@@ -1,0 +1,27 @@
+# kube-state-metrics standalone no k8s-backstage -- 2026-12-15, mesmo
+# proposito/padrao do kube-state-metrics-k8s-ci (ver esse arquivo pro
+# comentario completo).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-state-metrics-k8s-backstage
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-state-metrics
+    targetRevision: 9.2.0
+    helm:
+      releaseName: kube-state-metrics
+      values: |
+        service:
+          type: LoadBalancer
+          port: 8080
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

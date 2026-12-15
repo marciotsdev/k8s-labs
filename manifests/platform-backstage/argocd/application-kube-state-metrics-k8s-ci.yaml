@@ -1,0 +1,29 @@
+# kube-state-metrics standalone no k8s-ci -- 2026-12-15, extensao da
+# coleta centralizada do Prometheus (k8s-tools) pros outros 2 clusters.
+# service.type: LoadBalancer expoe via svclb do k3s em todos os nodes --
+# o Prometheus central usa a IP do control-plane (estavel, menos chance
+# de ser decomissionado que um worker) como alvo fixo via static_configs.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-state-metrics-k8s-ci
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-state-metrics
+    targetRevision: 9.2.0
+    helm:
+      releaseName: kube-state-metrics
+      values: |
+        service:
+          type: LoadBalancer
+          port: 8080
+  destination:
+    server: https://192.168.15.70:6443
+    namespace: monitoring
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

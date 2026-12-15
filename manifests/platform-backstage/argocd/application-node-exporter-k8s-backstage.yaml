@@ -1,0 +1,25 @@
+# node-exporter standalone no k8s-backstage -- 2026-12-15, mesmo
+# proposito/padrao do node-exporter-k8s-ci (ver esse arquivo pro
+# comentario completo). destination.server igual ao cluster onde o
+# Argo CD ja roda (k8s-backstage), mas ainda precisa de Application
+# explicita -- Argo CD nao instala nada sozinho sem ela.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: node-exporter-k8s-backstage
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: prometheus-node-exporter
+    targetRevision: 6.0.0
+    helm:
+      releaseName: node-exporter
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

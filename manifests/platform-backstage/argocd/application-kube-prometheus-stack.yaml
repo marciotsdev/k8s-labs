@@ -7,6 +7,19 @@
 # Valores completos/comentados em
 # manifests/platform-tools/prometheus-grafana/values.yaml (documentacao --
 # o Argo CD nao le esse arquivo direto, fonte Helm nao e um repo git).
+#
+# additionalScrapeConfigs (2026-12-15): extensao da coleta pros outros 2
+# clusters do lab (k8s-ci, k8s-backstage) -- motivacao original (RAM das
+# VMs perto do limite) e um problema do lab inteiro, nao so do k8s-tools.
+# Rede plana (sem ClusterMesh com o k8s-tools), entao o alvo e sempre a IP
+# real da LAN, igual todo o resto do lab ja e consumido (Forgejo/Argo CD/
+# Tekton). node-exporter via static_configs direto na IP de cada node
+# (hostNetwork=true, porta 9100 -- ver application-node-exporter-*.yaml);
+# kube-state-metrics via LoadBalancer de cada cluster, porta 8080 (ver
+# application-kube-state-metrics-*.yaml). Label `cluster` adicionado por
+# static_config pra diferenciar no Grafana (job_name repete o nome padrao
+# do chart -- `node-exporter`/`kube-state-metrics` -- pra reaproveitar os
+# dashboards builtin, que filtram por job, nao por cluster).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -41,6 +54,33 @@ spec:
                   resources:
                     requests:
                       storage: 5Gi
+            additionalScrapeConfigs: |
+              - job_name: node-exporter
+                static_configs:
+                  - targets:
+                      - 192.168.15.70:9100
+                      - 192.168.15.72:9100
+                      - 192.168.15.73:9100
+                      - 192.168.15.84:9100
+                    labels:
+                      cluster: k8s-ci
+                  - targets:
+                      - 192.168.15.71:9100
+                      - 192.168.15.75:9100
+                      - 192.168.15.76:9100
+                      - 192.168.15.78:9100
+                    labels:
+                      cluster: k8s-backstage
+              - job_name: kube-state-metrics
+                static_configs:
+                  - targets:
+                      - 192.168.15.70:8080
+                    labels:
+                      cluster: k8s-ci
+                  - targets:
+                      - 192.168.15.71:8080
+                    labels:
+                      cluster: k8s-backstage
           service:
             type: LoadBalancer
             port: 9090
