@@ -2,10 +2,11 @@
 
 > Levantado originalmente em 2026-11-25 a partir do estado declarado em `terraform/*.tfvars`,
 > `ansible/inventory/*.ini` e `manifests/` + `gitops-manifests/`, validado contra o cluster vivo
-> no mesmo dia. **Atualizado em 2026-12-14** com tudo que mudou desde a última revisão (11/12):
-> CNI do `k8s-tools` migrado de Flannel pra Cilium, e **SSO completo via Keycloak** nas três
-> ferramentas principais do lab (Backstage, Argo CD, Forgejo) — validado de ponta a ponta, login
-> real em cada uma.
+> no mesmo dia. **Atualizado em 2026-12-15** com tudo que mudou desde a última revisão (14/12):
+> **observabilidade centralizada** (Prometheus+Grafana no `k8s-tools`, coletando os 3 clusters) e
+> **Hubble habilitado nos 3 clusters** (substitui o Kiali do roadmap original — não exige service
+> mesh). Revisão anterior (14/12) cobriu CNI do `k8s-tools` migrado de Flannel pra Cilium e **SSO
+> completo via Keycloak** nas três ferramentas principais do lab (Backstage, Argo CD, Forgejo).
 > Serve de base factual para os diagramas de arquitetura e fluxo de entrega.
 
 ## 0. Mudanças desde 2026-12-02 (resumo)
@@ -50,6 +51,17 @@
   explícito). No Forgejo, a integração só é possível via CLI (`forgejo admin auth add-oauth`
   dentro do pod) — não tem API REST pra isso. Conta `marcio` (criada automaticamente no primeiro
   login via cada SSO) promovida a admin no Forgejo.
+- **2026-12-15**: **Observabilidade centralizada implementada** (item 5 do roadmap). Kiali
+  substituído por **Hubble** (nativo do Cilium, já instalado nos 3 clusters — Kiali exige service
+  mesh real pra ter dado, e o Istio já tinha sido descartado por desproporção). Hubble (relay+UI)
+  habilitado via `helm upgrade` nos 3 clusters — achado real só no `k8s-backstage`: o certificado
+  TLS do `hubble-peer` tinha nascido com a SAN genérica `default` (instalação manual original de
+  23/11, antes do `cluster.name` ser retrofitado), corrigido regenerando o Secret + `rollout
+  restart` do `cilium-agent`. **Prometheus + Grafana** (`kube-prometheus-stack`) instalados via
+  Argo CD no `k8s-tools`, coleta estendida pros outros 2 clusters via `node-exporter` (hostNetwork)
+  + `kube-state-metrics` (LoadBalancer) — achado real: `kube-state-metrics` colide com a porta do
+  Argo CD Server no `k8s-backstage` (ambos usam 8080 por padrão), corrigido pra porta `8081` só
+  nesse cluster.
 
 ## 0b. Achados da validação ao vivo (histórico, 2026-11-25)
 
@@ -146,6 +158,11 @@ reinstalado explicitamente. Conteúdo declarado em `manifests/platform-ci/`:
   roda o `longhorn-manager` mas nunca é nó de storage.
 - **Agente Wazuh** — reinstalado nos 4 nós em 2026-12-10 (registros órfãos das VMs destruídas
   removidos do Manager antes de reinstalar).
+- **Hubble** (relay + UI, habilitado em 2026-12-15 via `helm upgrade` do Cilium já instalado) —
+  mapa de dependência entre serviços + tráfego L3/L7 via eBPF, sem sidecar/mesh.
+- **node-exporter** (hostNetwork, porta 9100 em cada node) + **kube-state-metrics** (Deployment,
+  `LoadBalancer:8080`) — alvo de scrape do Prometheus central (`k8s-tools`), instalados via
+  Argo CD em 2026-12-15.
 
 ## 3. Cluster `k8s-backstage` (platform-backstage) — GitOps/Apps/Plataforma
 
@@ -186,6 +203,13 @@ k3s via `ansible/roles/k3s-cluster`, CNI Cilium. **Nunca afetado pela crise de d
 - **kube-bench** (CronJobs) — audita este cluster (cópia separada da do k8s-ci).
 - **Multi-stage**: namespaces `dev/qa/stage/prod` + isolamento por estágio.
 - **App `test-app`** (`gitops-manifests/apps/test-app/base/`): Deployment + Service.
+- **Hubble** (relay + UI, habilitado em 2026-12-15). **Achado real**: o certificado TLS do
+  `hubble-peer` tinha nascido com a SAN genérica `default` (instalação manual original do Cilium em
+  23/11, antes do `cluster.name` ser retrofitado em 01/12) — corrigido regenerando o Secret
+  `hubble-server-certs` + `rollout restart daemonset/cilium`.
+- **node-exporter** (hostNetwork, porta 9100) + **kube-state-metrics** (Deployment,
+  `LoadBalancer:8081` — porta `8080` default colide com o próprio Argo CD Server deste cluster) —
+  alvo de scrape do Prometheus central (`k8s-tools`), instalados via Argo CD em 2026-12-15.
 
 ## 4. Cluster `k8s-tools` (platform-tools) — NOVO, ferramentas de plataforma compartilhadas
 
@@ -206,6 +230,17 @@ externo.
   única não precisa de cache distribuído via JGroups — sem isso, todo boot perdia ~20s tentando
   formar cluster com um pod anterior inexistente). **Status: SSO validado de ponta a ponta em
   2026-12-14, nas três ferramentas (ver seções 2 e 3)**.
+- **Prometheus + Grafana** (`kube-prometheus-stack`, chart `96.2.2`, instalado em 2026-12-15 via
+  Argo CD) — observabilidade centralizada do lab inteiro (item 5 do roadmap). `kubeControllerManager`/
+  `kubeScheduler`/`kubeProxy`/`kubeEtcd` desabilitados de propósito (k3s não expõe esses targets no
+  formato que o chart assume). Alertmanager desabilitado (sem roteamento de alerta configurado).
+  Coleta estendida pros outros 2 clusters via `additionalScrapeConfigs` (`static_configs` com as
+  IPs reais da LAN — rede plana, sem ClusterMesh com o k8s-tools, mesmo padrão de consumo do
+  Forgejo/Argo CD/Tekton). Grafana `http://192.168.15.85:3000`, Prometheus
+  `http://192.168.15.85:9090`, persistência via `local-path` (único StorageClass do cluster, sem
+  Longhorn aqui). Validado de ponta a ponta: sync `Healthy`, todos os alvos de scrape `up`.
+- **Hubble** (relay + UI, habilitado em 2026-12-15) — instalado desde o dia 1 com `cluster.name`
+  correto, sem o bug de certificado que afetou o k8s-backstage.
 
 ## 5. VMs standalone (fora de qualquer cluster k3s)
 
@@ -231,10 +266,12 @@ externo.
   Achado técnico relevante: o Gravitee Kubernetes Operator não substitui o APIM, é um cliente dele
   — precisa primeiro do Gateway+Management API+Console+Portal rodando (MongoDB, não reaproveita o
   Postgres HA do lab). Nenhuma decisão final de produto nem implementação iniciada.
-- **Grafana + Prometheus + Kiali** — planejados pro `k8s-tools`, não implementados.
 - **Velero** (backup/snapshot, integração nativa com snapshots do Longhorn).
 - **cert-manager** — automatizar TLS do Ingress (hoje autoassinado manual onde existe Ingress;
   a maioria dos serviços do lab usa `Service LoadBalancer` HTTP puro, sem TLS nenhum).
+- **Dashboard Grafana usando o label `cluster`** — Prometheus+Grafana+Hubble já implementados
+  (2026-12-15, ver seções 2/3/4), falta montar/importar um dashboard que compare os 3 clusters
+  lado a lado usando o label `cluster` adicionado nos `additionalScrapeConfigs`.
 
 ## 7. Fora de escopo deste levantamento
 
