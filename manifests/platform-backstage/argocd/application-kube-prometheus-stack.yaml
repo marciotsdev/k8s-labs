@@ -78,7 +78,9 @@ spec:
                     labels:
                       cluster: k8s-ci
                   - targets:
-                      - 192.168.15.71:8080
+                      # porta 8081, nao 8080 -- conflito com o Argo CD
+                      # Server (ver application-kube-state-metrics-k8s-backstage.yaml)
+                      - 192.168.15.71:8081
                     labels:
                       cluster: k8s-backstage
           service:

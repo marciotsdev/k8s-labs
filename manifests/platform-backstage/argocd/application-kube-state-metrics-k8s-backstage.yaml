@@ -1,6 +1,12 @@
 # kube-state-metrics standalone no k8s-backstage -- 2026-12-15, mesmo
 # proposito/padrao do kube-state-metrics-k8s-ci (ver esse arquivo pro
 # comentario completo).
+#
+# Porta 8081, nao 8080 (default do chart): o Argo CD Server ja ocupa
+# 8080 via LoadBalancer nos 4 nos deste cluster -- achado real, mesma
+# classe de conflito ja catalogada antes (Keycloak vs Traefik porta 80,
+# Forgejo vs sshd porta 22). svclb do kube-state-metrics ficava
+# Pending pra sempre ("didn't have free ports") ate a troca.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -17,7 +23,7 @@ spec:
       values: |
         service:
           type: LoadBalancer
-          port: 8080
+          port: 8081
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
