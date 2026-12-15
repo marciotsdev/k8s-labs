@@ -1,0 +1,66 @@
+# Prometheus + Grafana no k8s-tools -- observabilidade centralizada (item
+# 5 do roadmap, ver [[k8s-labs-next-evolution]]). Kiali substituido por
+# Hubble (nativo do Cilium, ja instalado nos 3 clusters) -- decisao de
+# 2026-12-15, Kiali exige service mesh real pra ter dado, e Istio ja foi
+# descartado por desproporcao.
+#
+# Valores completos/comentados em
+# manifests/platform-tools/prometheus-grafana/values.yaml (documentacao --
+# o Argo CD nao le esse arquivo direto, fonte Helm nao e um repo git).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 96.2.2
+    helm:
+      releaseName: kube-prometheus-stack
+      values: |
+        alertmanager:
+          enabled: false
+        kubeControllerManager:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+        kubeProxy:
+          enabled: false
+        kubeEtcd:
+          enabled: false
+        prometheus:
+          prometheusSpec:
+            retention: 7d
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: local-path
+                  resources:
+                    requests:
+                      storage: 5Gi
+          service:
+            type: LoadBalancer
+            port: 9090
+        grafana:
+          adminUser: admin
+          admin:
+            existingSecret: grafana-admin-secret
+            userKey: admin-user
+            passwordKey: admin-password
+          persistence:
+            enabled: true
+            storageClassName: local-path
+            size: 2Gi
+          service:
+            type: LoadBalancer
+            port: 3000
+  destination:
+    server: https://192.168.15.85:6443
+    namespace: monitoring
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

@@ -1,0 +1,65 @@
+# Prometheus + Grafana (kube-prometheus-stack) no k8s-tools -- 2026-12-15.
+# Observabilidade centralizada de metricas pro lab, endereca o achado
+# paralelo (RAM das VMs perto do limite) que so era visivel via consulta
+# manual ao Proxmox. Decisao de 2026-12-15: substitui o Kiali do roadmap
+# original por Hubble (nativo do Cilium, ja instalado nos 3 clusters) --
+# Kiali depende de um service mesh real (Istio) pra ter dado pra mostrar,
+# e o Istio ja foi descartado por desproporcao (ver k8s-labs-next-evolution,
+# item 10 do roadmap). Hubble da visibilidade de trafego L3/L7 via eBPF
+# sem precisar de sidecar/mesh nenhum.
+#
+# Documentacao/referencia -- o Argo CD nao le este arquivo direto (fonte
+# Helm e um repo de chart, nao git), serve so pra registrar o que foi
+# decidido. Valores reais em
+# manifests/platform-backstage/argocd/application-kube-prometheus-stack.yaml
+
+alertmanager:
+  # desabilitado por ora -- nenhum roteamento/notificacao de alerta
+  # configurado ainda, escopo inicial e so metricas+dashboards.
+  enabled: false
+
+# k3s nao expoe controller-manager/scheduler/kube-proxy/etcd nos targets
+# "classicos" que o chart assume por padrao (desenhado pra kubeadm) --
+# sem desabilitar, os ServiceMonitors ficam "down" pra sempre (ruido, nao
+# erro que bloqueia o install, mas falso-negativo constante no dashboard).
+# Mesmo tipo de achado ja catalogado pro Falco/Kyverno: "funciona sem erro
+# mas nao faz o que deveria" -- aqui descoberto proativamente, nao ao vivo.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          resources:
+            requests:
+              storage: 5Gi
+  service:
+    type: LoadBalancer
+    port: 9090
+
+grafana:
+  adminUser: admin
+  admin:
+    existingSecret: grafana-admin-secret
+    userKey: admin-user
+    passwordKey: admin-password
+  persistence:
+    enabled: true
+    storageClassName: local-path
+    size: 2Gi
+  service:
+    type: LoadBalancer
+    # porta 80 colide com o Traefik (svclb do k3s, ocupa 80/443 em todos os
+    # nos) -- mesmo conflito ja catalogado pro Keycloak (porta 8880) e pro
+    # Forgejo (porta 22).
+    port: 3000
