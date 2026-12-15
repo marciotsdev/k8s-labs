@@ -17,3 +17,13 @@ operator:
 cluster:
   name: k8s-tools
   id: 3
+
+# Hubble habilitado em 2026-12-15 -- substitui o Kiali do roadmap original
+# (observabilidade/item 5): Hubble da mapa de dependencia entre servicos e
+# trafego L3/L7 via eBPF, nativo do Cilium que ja roda aqui, sem precisar
+# de service mesh/sidecar (Istio ja foi descartado por desproporcao).
+hubble:
+  relay:
+    enabled: true
+  ui:
+    enabled: true
