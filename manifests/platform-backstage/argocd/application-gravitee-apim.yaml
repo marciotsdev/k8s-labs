@@ -5,9 +5,19 @@
 # 12/12). analytics.type: none desliga o Elasticsearch (opcional no
 # chart, achado so confirmado nesta sessao -- a pesquisa anterior so
 # tinha identificado a dependencia do MongoDB) -- reduz bastante o
-# footprint de recursos pra essa primeira validacao. mongodb.enabled e
-# false por padrao no chart (subchart bitnami deprecado desde a 4.15) --
-# MongoDB real sobe a parte, ver application-mongodb-gravitee.yaml.
+# footprint de recursos pra essa primeira validacao.
+#
+# MongoDB NAO fica dentro de nenhum cluster k8s (decisao de 2026-12-16,
+# revisando o plano original de um bitnami/mongodb in-cluster) -- e so
+# metadado de configuracao do Gateway, nao dado de producao critico, e
+# um operator/cluster dentro do k8s-tools seria desproporcional pra essa
+# carga. Backend real: replica set standalone de 3 VMs (Percona Server
+# for MongoDB), ver terraform/mongodb-cluster/ e
+# ansible/roles/mongodb-cluster/. mongo.uri usa o mesmo mecanismo de
+# placeholder ${...} que o chart ja usa em outros campos (ex.
+# notifiers.smtp.password: ${email.password}) -- resolvido em runtime via
+# env var MONGO_URI, injetada a partir do Secret gravitee-mongo-credentials
+# (nunca em texto puro neste values).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -25,10 +35,23 @@ spec:
         analytics:
           type: none
         mongo:
-          uri: mongodb://mongodb.gravitee.svc.cluster.local:27017/gravitee
+          uri: ${MONGO_URI}
+        api:
+          env:
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: gravitee-mongo-credentials
+                  key: uri
         gateway:
           service:
             type: LoadBalancer
+          env:
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: gravitee-mongo-credentials
+                  key: uri
         ui:
           service:
             type: LoadBalancer

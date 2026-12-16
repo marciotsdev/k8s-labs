@@ -1,0 +1,7 @@
+---
+# Cluster MongoDB standalone (3 nos, replica set) -- backend do Gravitee
+# APIM. Ver ansible/roles/mongodb-cluster/tasks/main.yml pro detalhe de
+# cada passo.
+- hosts: mongodb_cluster
+  roles:
+    - mongodb-cluster

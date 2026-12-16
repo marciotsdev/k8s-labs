@@ -1,0 +1,208 @@
+---
+# MongoDB standalone (3 nos, replica set) -- backend do Gravitee APIM.
+# Percona Server for MongoDB (nao mongodb-org -- licenca AGPLv3 real,
+# ver comentario em terraform/mongodb-cluster/terraform.tfvars).
+# Bootstrap em 2 fases, pra nao esbarrar na "localhost exception" do
+# proprio MongoDB: fase 1 sobe sem auth nenhuma (so replicaSetName),
+# inicia o replica set e cria os usuarios; fase 2 liga keyFile+authorization
+# e reinicia com auth de verdade ja em vigor.
+
+- name: Read the shared cluster secrets
+  set_fact:
+    mongodb_cluster_admin_password: "{{ lookup('file', secrets_dir + '/mongodb_admin_password') }}"
+    mongodb_cluster_gravitee_password: "{{ lookup('file', secrets_dir + '/mongodb_gravitee_password') }}"
+  no_log: true
+
+# --- instalacao (Percona Server for MongoDB 7.0, via percona-release) --
+
+- name: Check if percona-release is already installed
+  command: dpkg-query -W percona-release
+  register: mongodb_cluster_percona_release_check
+  changed_when: false
+  failed_when: false
+
+- name: Download the percona-release package
+  get_url:
+    url: "https://repo.percona.com/apt/percona-release_latest.{{ ansible_distribution_release }}_all.deb"
+    dest: /tmp/percona-release.deb
+  when: mongodb_cluster_percona_release_check.rc != 0
+
+- name: Install percona-release
+  apt:
+    deb: /tmp/percona-release.deb
+  become: true
+  when: mongodb_cluster_percona_release_check.rc != 0
+
+- name: Enable the Percona Server for MongoDB 7.0 repo
+  command: "percona-release enable {{ mongodb_cluster_psmdb_series }} release"
+  become: true
+  changed_when: true
+
+- name: Install Percona Server for MongoDB
+  apt:
+    name: percona-server-mongodb
+    state: present
+    update_cache: true
+  become: true
+
+# O pacote ja inicia o mongod sozinho, com dado no disco de SO
+# (/var/lib/mongodb) -- precisa parar antes de montar o disco dedicado
+# por cima, senao o dado inicial fica preso debaixo do mount point.
+- name: Stop mongod before remounting the data directory
+  systemd:
+    name: mongod
+    state: stopped
+  become: true
+
+# --- disco de dados dedicado, formatado XFS (recomendacao oficial da
+# MongoDB pro WiredTiger -- melhor throughput de I/O que ext4) ----------
+
+- name: Install xfsprogs (mkfs.xfs)
+  apt:
+    name: xfsprogs
+    state: present
+  become: true
+
+- name: Check current filesystem of the MongoDB data disk
+  command: "blkid -o value -s TYPE {{ mongodb_cluster_data_disk_device }}"
+  become: true
+  register: mongodb_cluster_disk_blkid
+  changed_when: false
+  failed_when: false
+
+- name: Format the MongoDB data disk as XFS (only if it has no filesystem yet)
+  command: "mkfs.xfs {{ mongodb_cluster_data_disk_device }}"
+  become: true
+  when: mongodb_cluster_disk_blkid.stdout == ""
+
+- name: Ensure the MongoDB data mount point exists
+  file:
+    path: "{{ mongodb_cluster_data_mount_path }}"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Persist the mount in /etc/fstab
+  lineinfile:
+    path: /etc/fstab
+    regexp: "^{{ mongodb_cluster_data_disk_device }}\\s"
+    line: "{{ mongodb_cluster_data_disk_device }} {{ mongodb_cluster_data_mount_path }} xfs defaults 0 2"
+  become: true
+
+- name: Check if the MongoDB data disk is already mounted
+  command: "findmnt {{ mongodb_cluster_data_mount_path }}"
+  become: true
+  register: mongodb_cluster_data_findmnt
+  changed_when: false
+  failed_when: false
+
+- name: Mount the MongoDB data disk (only if not already mounted)
+  command: "mount {{ mongodb_cluster_data_mount_path }}"
+  become: true
+  when: mongodb_cluster_data_findmnt.rc != 0
+
+- name: Fix ownership of the data mount (mongod user)
+  file:
+    path: "{{ mongodb_cluster_data_mount_path }}"
+    owner: mongod
+    group: mongod
+    recurse: true
+  become: true
+
+# --- fase 1: config sem auth, sobe o replica set, cria os usuarios -----
+
+- name: Render mongod.conf (fase 1, sem auth)
+  template:
+    src: mongod.conf.j2
+    dest: /etc/mongod.conf
+    mode: "0644"
+  become: true
+  vars:
+    mongodb_cluster_auth_enabled: false
+
+- name: Ensure mongod is enabled and running (fase 1)
+  systemd:
+    name: mongod
+    enabled: true
+    state: started
+  become: true
+
+- name: Wait for mongod to accept connections
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: "{{ mongodb_cluster_port }}"
+    delay: 2
+    timeout: 60
+
+- name: Initiate the replica set (so no node primario, idempotente)
+  command: >-
+    mongosh --quiet --eval
+    "try { rs.status(); print('ALREADY_INITIATED'); } catch(e) {
+    rs.initiate({_id: '{{ mongodb_cluster_replset_name }}', members: [
+    {% for host in groups['mongodb_cluster'] %}{_id: {{ loop.index0 }}, host: '{{ hostvars[host].ansible_host }}:{{ mongodb_cluster_port }}'}{% if not loop.last %}, {% endif %}{% endfor %}
+    ]}); print('INITIATED'); }"
+  register: mongodb_cluster_rs_initiate
+  changed_when: "'INITIATED' in mongodb_cluster_rs_initiate.stdout and 'ALREADY_INITIATED' not in mongodb_cluster_rs_initiate.stdout"
+  when: mongo_node_primary | default(false)
+
+- name: Wait a bit for the replica set to elect a primary
+  pause:
+    seconds: 10
+  when: mongo_node_primary | default(false) and mongodb_cluster_rs_initiate.changed
+
+- name: Create the admin user (idempotente, so no node primario)
+  command: >-
+    mongosh --quiet --eval
+    "db = db.getSiblingDB('admin');
+    if (db.system.users.countDocuments({user: 'admin'}) == 0) {
+    db.createUser({user: 'admin', pwd: '{{ mongodb_cluster_admin_password }}', roles: [{role: 'root', db: 'admin'}]});
+    print('CREATED');
+    } else { print('EXISTS'); }"
+  register: mongodb_cluster_admin_user
+  changed_when: "'CREATED' in mongodb_cluster_admin_user.stdout"
+  no_log: true
+  when: mongo_node_primary | default(false)
+
+- name: Create the gravitee application user + database (idempotente, so no node primario)
+  command: >-
+    mongosh --quiet --eval
+    "db = db.getSiblingDB('admin');
+    if (db.system.users.countDocuments({user: 'gravitee'}) == 0) {
+    db.createUser({user: 'gravitee', pwd: '{{ mongodb_cluster_gravitee_password }}', roles: [{role: 'readWrite', db: 'gravitee'}]});
+    print('CREATED');
+    } else { print('EXISTS'); }"
+  register: mongodb_cluster_gravitee_user
+  changed_when: "'CREATED' in mongodb_cluster_gravitee_user.stdout"
+  no_log: true
+  when: mongo_node_primary | default(false)
+
+# --- fase 2: keyFile + authorization, reinicia com auth de verdade -----
+
+- name: Ensure /etc/mongodb exists (keyFile directory)
+  file:
+    path: /etc/mongodb
+    state: directory
+    owner: mongod
+    group: mongod
+    mode: "0700"
+  become: true
+
+- name: Distribute the shared keyFile
+  copy:
+    src: "{{ secrets_dir }}/mongodb_keyfile"
+    dest: /etc/mongodb/mongodb.key
+    owner: mongod
+    group: mongod
+    mode: "0400"
+  become: true
+  notify: restart mongod
+
+- name: Render mongod.conf (fase 2, com auth)
+  template:
+    src: mongod.conf.j2
+    dest: /etc/mongod.conf
+    mode: "0644"
+  become: true
+  vars:
+    mongodb_cluster_auth_enabled: true
+  notify: restart mongod

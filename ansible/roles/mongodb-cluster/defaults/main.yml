@@ -1,0 +1,6 @@
+---
+mongodb_cluster_data_disk_device: /dev/sdb
+mongodb_cluster_data_mount_path: /var/lib/mongodb
+mongodb_cluster_port: 27017
+mongodb_cluster_replset_name: rs0
+mongodb_cluster_psmdb_series: psmdb-70
