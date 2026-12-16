@@ -17,7 +17,7 @@ net:
 processManagement:
   timeZoneInfo: /usr/share/zoneinfo
   fork: false
-  pidFilePath: /run/mongodb/mongod.pid
+  pidFilePath: /var/run/mongod.pid
 
 replication:
   replSetName: {{ mongodb_cluster_replset_name }}
