@@ -1,0 +1,44 @@
+# Gravitee APIM core (Gateway + Management API + Console + Developer
+# Portal) no k8s-tools -- 2026-12-16. Decisao de arquitetura: so o core
+# nesta primeira entrega, sem o GKO (Kubernetes Operator) -- ele e um
+# CLIENTE do core, nao um substituto (achado ja catalogado na pesquisa de
+# 12/12). analytics.type: none desliga o Elasticsearch (opcional no
+# chart, achado so confirmado nesta sessao -- a pesquisa anterior so
+# tinha identificado a dependencia do MongoDB) -- reduz bastante o
+# footprint de recursos pra essa primeira validacao. mongodb.enabled e
+# false por padrao no chart (subchart bitnami deprecado desde a 4.15) --
+# MongoDB real sobe a parte, ver application-mongodb-gravitee.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gravitee-apim
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://helm.gravitee.io
+    chart: apim
+    targetRevision: 4.14.12
+    helm:
+      releaseName: gravitee-apim
+      values: |
+        analytics:
+          type: none
+        mongo:
+          uri: mongodb://mongodb.gravitee.svc.cluster.local:27017/gravitee
+        gateway:
+          service:
+            type: LoadBalancer
+        ui:
+          service:
+            type: LoadBalancer
+        portal:
+          service:
+            type: LoadBalancer
+  destination:
+    server: https://192.168.15.85:6443
+    namespace: gravitee
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
