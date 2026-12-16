@@ -27,6 +27,16 @@
 # vicioso. Lab de validacao nao precisa de autoscaling -- 1 replica por
 # componente é suficiente.
 #
+# installation.api.url / standalone.console.url / standalone.portal.url --
+# achado real (16/12): o default do chart aponta pro dominio de exemplo
+# "https://apim.example.com" (nao existe de verdade) -- o Console (ui)
+# ficava preso carregando pra sempre e o Portal dava "Portal API
+# unreachable", porque os frontends usam essa URL pra saber onde chamar
+# a Management API a partir do PROPRIO navegador do usuario. api.service.type:
+# LoadBalancer expoe a Management API direto (porta 83), mesmo padrao dos
+# outros 3 componentes -- sem GKO/ingress real, nao ha proxy /management
+# via Gateway, entao o jeito mais simples e expor o api tambem.
+#
 # MongoDB NAO fica dentro de nenhum cluster k8s (decisao de 2026-12-16,
 # revisando o plano original de um bitnami/mongodb in-cluster) -- e so
 # metadado de configuracao do Gateway, nao dado de producao critico, e
@@ -57,11 +67,21 @@ spec:
       values: |
         mongo:
           uri: ${MONGO_URI}
+        installation:
+          api:
+            url: http://192.168.15.85:83
+          standalone:
+            console:
+              url: http://192.168.15.85:8002
+            portal:
+              url: http://192.168.15.85:8003
         api:
           analytics:
             type: none
           autoscaling:
             enabled: false
+          service:
+            type: LoadBalancer
           env:
             - name: MONGO_URI
               valueFrom:
