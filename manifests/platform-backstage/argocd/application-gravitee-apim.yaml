@@ -44,6 +44,20 @@
 # hosts do navegador do Marcio (mesmo principio do backstage.lab.local
 # ja usado no resto do lab, so que sem DNS compartilhado ainda).
 #
+# ui.baseURL / portal.baseURL -- achado real nº3 (16/12): o
+# installation.standalone.console/portal.url que corrigimos antes so
+# resolve pra ONDE o navegador deve abrir o front-end (o link que o
+# backend devolve) -- NAO controla pra onde o JS do proprio front-end
+# chama a Management API em runtime. Essa segunda config fica num
+# config.json ESTATICO, servido pelo proprio nginx do ui/portal,
+# templado a partir de ui.baseURL/portal.baseURL (default tenta derivar
+# de Ingress/HTTPRoute, cai pro dominio de exemplo quando nenhum resolve
+# -- exatamente nosso caso, sem ingress controller real). Sem isso, o
+# Console ficava preso carregando e o Portal dava "Portal API
+# unreachable" MESMO com o backend (api) ja saudavel -- confirmado
+# inspecionando a requisicao de rede real (GET .../assets/config.json)
+# no navegador.
+#
 # MongoDB NAO fica dentro de nenhum cluster k8s (decisao de 2026-12-16,
 # revisando o plano original de um bitnami/mongodb in-cluster) -- e so
 # metadado de configuracao do Gateway, nao dado de producao critico, e
@@ -110,11 +124,13 @@ spec:
                   name: gravitee-mongo-credentials
                   key: uri
         ui:
+          baseURL: http://gravitee.lab.local:83/management
           service:
             type: LoadBalancer
           autoscaling:
             enabled: false
         portal:
+          baseURL: http://gravitee.lab.local:83/portal
           service:
             type: LoadBalancer
           autoscaling:
