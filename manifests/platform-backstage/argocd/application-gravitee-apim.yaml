@@ -13,6 +13,20 @@
 # -- mesma classe de bug ja catalogada antes (Falco extraVolumes, Crossplane
 # endpoint.services).
 #
+# gateway.reporters.elasticsearch.enabled: false -- achado real separado:
+# o Gateway tem seu PROPRIO reporter de metricas, independente do
+# analytics.type do api, habilitado por padrao (confirmado no proprio
+# comentario do chart).
+#
+# autoscaling.enabled: false nos 4 componentes -- achado real: o HPA
+# (ligado por padrao, minReplicas 1/maxReplicas 3) escalava replicas novas
+# enquanto os pods ainda nao tinham ficado prontos (boot JVM lento nas VMs
+# modestas do k8s-tools, 6vCPU/12GB compartilhado com Keycloak/Prometheus/
+# Hubble) -- varias JVMs brigando por CPU ao mesmo tempo deixava o boot
+# ainda mais lento, estourando o startupProbe (5min) repetidamente, ciclo
+# vicioso. Lab de validacao nao precisa de autoscaling -- 1 replica por
+# componente é suficiente.
+#
 # MongoDB NAO fica dentro de nenhum cluster k8s (decisao de 2026-12-16,
 # revisando o plano original de um bitnami/mongodb in-cluster) -- e so
 # metadado de configuracao do Gateway, nao dado de producao critico, e
@@ -23,7 +37,10 @@
 # placeholder ${...} que o chart ja usa em outros campos (ex.
 # notifiers.smtp.password: ${email.password}) -- resolvido em runtime via
 # env var MONGO_URI, injetada a partir do Secret gravitee-mongo-credentials
-# (nunca em texto puro neste values).
+# (nunca em texto puro neste values). Achado real do authSource: o
+# usuario gravitee foi criado no banco admin (mesmo padrao do root), nao
+# no banco gravitee -- a URI precisa de authSource=admin, nao
+# authSource=gravitee, senao a autenticacao falha com AuthenticationFailed.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -43,6 +60,8 @@ spec:
         api:
           analytics:
             type: none
+          autoscaling:
+            enabled: false
           env:
             - name: MONGO_URI
               valueFrom:
@@ -55,6 +74,8 @@ spec:
           reporters:
             elasticsearch:
               enabled: false
+          autoscaling:
+            enabled: false
           env:
             - name: MONGO_URI
               valueFrom:
@@ -64,9 +85,13 @@ spec:
         ui:
           service:
             type: LoadBalancer
+          autoscaling:
+            enabled: false
         portal:
           service:
             type: LoadBalancer
+          autoscaling:
+            enabled: false
   destination:
     server: https://192.168.15.85:6443
     namespace: gravitee
