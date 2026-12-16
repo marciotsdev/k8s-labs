@@ -2,10 +2,16 @@
 # Portal) no k8s-tools -- 2026-12-16. Decisao de arquitetura: so o core
 # nesta primeira entrega, sem o GKO (Kubernetes Operator) -- ele e um
 # CLIENTE do core, nao um substituto (achado ja catalogado na pesquisa de
-# 12/12). analytics.type: none desliga o Elasticsearch (opcional no
+# 12/12). api.analytics.type: none desliga o Elasticsearch (opcional no
 # chart, achado so confirmado nesta sessao -- a pesquisa anterior so
 # tinha identificado a dependencia do MongoDB) -- reduz bastante o
-# footprint de recursos pra essa primeira validacao.
+# footprint de recursos pra essa primeira validacao. Achado real (16/12):
+# a chave fica aninhada dentro de "api:", nao e top-level -- um
+# "analytics:" solto na raiz do values e silenciosamente ignorado pelo
+# Helm (sem erro, sem warning), o componente api continuava carregando
+# "ANALYTICS: elasticsearch" nos logs mesmo com o values "errado" aplicado
+# -- mesma classe de bug ja catalogada antes (Falco extraVolumes, Crossplane
+# endpoint.services).
 #
 # MongoDB NAO fica dentro de nenhum cluster k8s (decisao de 2026-12-16,
 # revisando o plano original de um bitnami/mongodb in-cluster) -- e so
@@ -32,11 +38,11 @@ spec:
     helm:
       releaseName: gravitee-apim
       values: |
-        analytics:
-          type: none
         mongo:
           uri: ${MONGO_URI}
         api:
+          analytics:
+            type: none
           env:
             - name: MONGO_URI
               valueFrom:
