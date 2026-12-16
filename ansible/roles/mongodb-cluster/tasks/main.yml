@@ -159,8 +159,16 @@
   when: mongo_node_primary | default(false) | bool and mongodb_cluster_rs_initiate.changed
 
 - name: Create the admin user (idempotente, so no node primario)
+  # Conecta via connection string com os 3 hosts (?replicaSet=...) -- nao
+  # da pra assumir que o node que rodou o rs.initiate() continua sendo o
+  # primario real do MongoDB (a eleicao pode escolher outro, achado real
+  # de 2026-12-16: "not primary" conectando direto num host so). A URI
+  # com replicaSet descobre o primario sozinha, nao importa por qual host
+  # a gente conecte.
   command: >-
-    mongosh --quiet --eval
+    mongosh --quiet
+    "mongodb://{{ groups['mongodb_cluster'] | map('extract', hostvars, 'ansible_host') | join(',') }}/admin?replicaSet={{ mongodb_cluster_replset_name }}"
+    --eval
     "db = db.getSiblingDB('admin');
     if (db.system.users.countDocuments({user: 'admin'}) == 0) {
     db.createUser({user: 'admin', pwd: '{{ mongodb_cluster_admin_password }}', roles: [{role: 'root', db: 'admin'}]});
@@ -173,7 +181,9 @@
 
 - name: Create the gravitee application user + database (idempotente, so no node primario)
   command: >-
-    mongosh --quiet --eval
+    mongosh --quiet
+    "mongodb://{{ groups['mongodb_cluster'] | map('extract', hostvars, 'ansible_host') | join(',') }}/admin?replicaSet={{ mongodb_cluster_replset_name }}"
+    --eval
     "db = db.getSiblingDB('admin');
     if (db.system.users.countDocuments({user: 'gravitee'}) == 0) {
     db.createUser({user: 'gravitee', pwd: '{{ mongodb_cluster_gravitee_password }}', roles: [{role: 'readWrite', db: 'gravitee'}]});
