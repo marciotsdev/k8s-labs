@@ -37,6 +37,13 @@
 # outros 3 componentes -- sem GKO/ingress real, nao ha proxy /management
 # via Gateway, entao o jeito mais simples e expor o api tambem.
 #
+# Achado real nº2: a validacao (InstallationAccessQueryServiceImpl, via
+# com.google.common.net.InternetDomainName do Guava, confirmado inspecionando
+# o bytecode direto dentro do pod) REJEITA IP literal como host -- so aceita
+# hostname de verdade. Fix: gravitee.lab.local, resolvido via entrada no
+# hosts do navegador do Marcio (mesmo principio do backstage.lab.local
+# ja usado no resto do lab, so que sem DNS compartilhado ainda).
+#
 # MongoDB NAO fica dentro de nenhum cluster k8s (decisao de 2026-12-16,
 # revisando o plano original de um bitnami/mongodb in-cluster) -- e so
 # metadado de configuracao do Gateway, nao dado de producao critico, e
@@ -69,12 +76,12 @@ spec:
           uri: ${MONGO_URI}
         installation:
           api:
-            url: http://192.168.15.85:83/
+            url: http://gravitee.lab.local:83/
           standalone:
             console:
-              url: http://192.168.15.85:8002
+              url: http://gravitee.lab.local:8002
             portal:
-              url: http://192.168.15.85:8003
+              url: http://gravitee.lab.local:8003
         api:
           analytics:
             type: none
