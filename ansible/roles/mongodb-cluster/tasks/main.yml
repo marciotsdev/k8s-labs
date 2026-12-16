@@ -15,6 +15,14 @@
 
 # --- instalacao (Percona Server for MongoDB 7.0, via percona-release) --
 
+# VMs recem-criadas ainda rodam o apt/dpkg do proprio cloud-init no
+# primeiro boot -- sem esperar, qualquer apt/dpkg nosso esbarra no lock
+# do frontend (achado real, 2026-12-16, so na VM mais nova do lote).
+- name: Wait for cloud-init to finish (dpkg lock release)
+  command: cloud-init status --wait
+  become: true
+  changed_when: false
+
 - name: Check if percona-release is already installed
   command: dpkg-query -W percona-release
   register: mongodb_cluster_percona_release_check
