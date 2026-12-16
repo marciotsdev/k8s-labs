@@ -52,6 +52,9 @@ spec:
         gateway:
           service:
             type: LoadBalancer
+          reporters:
+            elasticsearch:
+              enabled: false
           env:
             - name: MONGO_URI
               valueFrom:
