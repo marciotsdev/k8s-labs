@@ -151,12 +151,12 @@
     ]}); print('INITIATED'); }"
   register: mongodb_cluster_rs_initiate
   changed_when: "'INITIATED' in mongodb_cluster_rs_initiate.stdout and 'ALREADY_INITIATED' not in mongodb_cluster_rs_initiate.stdout"
-  when: mongo_node_primary | default(false)
+  when: mongo_node_primary | default(false) | bool
 
 - name: Wait a bit for the replica set to elect a primary
   pause:
     seconds: 10
-  when: mongo_node_primary | default(false) and mongodb_cluster_rs_initiate.changed
+  when: mongo_node_primary | default(false) | bool and mongodb_cluster_rs_initiate.changed
 
 - name: Create the admin user (idempotente, so no node primario)
   command: >-
@@ -169,7 +169,7 @@
   register: mongodb_cluster_admin_user
   changed_when: "'CREATED' in mongodb_cluster_admin_user.stdout"
   no_log: true
-  when: mongo_node_primary | default(false)
+  when: mongo_node_primary | default(false) | bool
 
 - name: Create the gravitee application user + database (idempotente, so no node primario)
   command: >-
@@ -182,7 +182,7 @@
   register: mongodb_cluster_gravitee_user
   changed_when: "'CREATED' in mongodb_cluster_gravitee_user.stdout"
   no_log: true
-  when: mongo_node_primary | default(false)
+  when: mongo_node_primary | default(false) | bool
 
 # --- fase 2: keyFile + authorization, reinicia com auth de verdade -----
 
