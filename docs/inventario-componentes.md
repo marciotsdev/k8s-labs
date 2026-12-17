@@ -323,11 +323,18 @@ externo.
 - **Dashboard Grafana usando o label `cluster`** — Prometheus+Grafana+Hubble já implementados
   (2026-12-15, ver seções 2/3/4), falta montar/importar um dashboard que compare os 3 clusters
   lado a lado usando o label `cluster` adicionado nos `additionalScrapeConfigs`.
-- **DNS local pro lab — implementado em 2026-12-17** (CoreDNS, VM `docker-standalone`, zona
-  `lab.local`, ver seção 5). Pendência que resta: **apontar os dispositivos da LAN pra
-  `192.168.15.91` como DNS** (hoje só testado via `dig` direto contra o servidor) — configuração de
-  rede fora do laboratório em si (DHCP do roteador, se suportar DNS customizado, ou manual por
-  dispositivo), decisão do Marcio.
+- **DNS local pro lab — implementado e validado em 2026-12-17** (CoreDNS, VM `docker-standalone`,
+  zona `lab.local`, ver seção 5). Validado via `dig @192.168.15.91` — `backstage.lab.local` e
+  `gravitee.lab.local` resolvendo com round-robin real entre os nós de cada cluster. **Achado
+  real**: o container do CoreDNS ficou "zumbi" na primeira tentativa (criado antes do fix do
+  `systemd-resolved`, porta nunca de fato publicada mesmo com o `docker ps` mostrando `Up`) —
+  resolvido com `docker compose down && up -d` depois da porta 53 estar livre. Pendência que
+  resta: **apontar os dispositivos da LAN pra `192.168.15.91` como DNS** — configuração de rede
+  fora do laboratório em si (DHCP do roteador, se suportar DNS customizado, ou manual por
+  dispositivo), decisão do Marcio. **Atenção**: `.local` é reservado pra mDNS (RFC 6762) — alguns
+  dispositivos (macOS/iOS/Android, via Bonjour/mDNS Responder) podem tentar resolver `*.local` por
+  multicast antes de consultar o DNS configurado. Testar num Windows primeiro antes de espalhar
+  pro resto da LAN.
 - **Avaliar migrar o Semaphore UI pra VM `docker-standalone`** (levantado em 2026-12-17, depois da
   `docker-standalone` já existir pro CoreDNS) — consolidaria mais uma VM. Ressalva técnica: o
   Semaphore hoje é instalado nativamente via `.deb` (não Docker), com uma correção já validada
