@@ -6,7 +6,9 @@
 > `Unknown`, e praticamente todo pod dos três clusters entrou em `CreateContainerError`/`Unknown`
 > em cascata. Cada seção abaixo ensina um ângulo diferente de "o que observar" da próxima vez que o
 > ambiente subir do zero, pra separar rápido o que é só ruído normal de boot do que é bug de
-> verdade.
+> verdade. **Atualizado em 2026-12-17** com o item 7 — incidente real de containerd travado
+> cronicamente (dias, não só o boot) no `k8s-ci-cp`, 42 pods quebrados ao mesmo tempo, fix via
+> `systemctl restart k3s` no node afetado.
 
 ## 0. O problema que estamos resolvendo
 
@@ -125,6 +127,70 @@ depois, com calma.
 ssh ubuntu@192.168.15.85 'sudo journalctl -u k3s -f -o short-iso' | tee ~/k3s-boot-$(date +%Y%m%d-%H%M).log
 ```
 
+## 7. Containerd com reserva de nome travada (sintoma crônico, sobrevive a reboots)
+
+**O que é**: diferente dos itens 1-4 (que são sobre volume/latência durante a rajada do boot em
+si), esse é um sintoma de um `containerd` que ficou com **reservas de nome de sandbox/container
+vazadas** — toda tentativa de criar um pod gera um nome determinístico (`<pod>_<namespace>_<uid>_
+<tentativa>`); se uma tentativa trava sem limpar sua própria reserva, a *próxima* tentativa falha
+achando que o nome "já está em uso por outro processo em andamento", mesmo não havendo nenhum
+processo rodando de verdade. Isso se manifesta como `CreateContainerError`/`CrashLoopBackOff` com
+`context deadline exceeded` ou `failed to reserve sandbox/container name ... is reserved for
+<hash>` — e o `<hash>` muda a cada tentativa nova, confirmando que não é sempre o mesmo processo
+"dono" do nome, é o próprio mecanismo de reserva que está com vazamento.
+
+**Por que importa separar isso dos itens 1-4**: é um sintoma *de nó* (containerd de uma VM
+específica), não do cluster inteiro — só o node afetado mostra esse padrão, os outros nodes do
+mesmo cluster continuam normais. E não é transitório: já foi visto sobrevivendo **5 a 7 dias**
+(contagem de `RESTARTS` acumulada desde que o pod foi criado, não desde o boot de hoje) até alguém
+notar e agir.
+
+**Ver de verdade, achado real de 2026-12-17**:
+```bash
+kubectl --context k8s-ci get pods -A --no-headers | grep -v "Running\|Completed"
+```
+Se aparecerem dezenas de pods de componentes **sem relação nenhuma entre si** (Longhorn, Hubble,
+Kyverno, Falco, `local-path-provisioner`, Forgejo) todos quebrados ao mesmo tempo, e
+```bash
+kubectl --context k8s-ci describe pod <um-desses> -n <namespace> | tail -15
+```
+mostra o padrão "is reserved for `<hash>`" mudando a cada evento mais recente (não parado num
+único hash antigo), é esse sintoma — containerd do node, não bug de nenhuma dessas ferramentas.
+
+**Pista enganosa que pode aparecer junto**: `kubectl rollout restart` de algum Deployment pode
+falhar com `etcdserver: failed to insert row: database is locked` (k3s usa SQLite embarcado por
+padrão, não etcd real) — isso parece um lock permanente, mas geralmente é só o mesmo containerd
+sobrecarregado atrasando a escrita. Confirmar com o item 1 deste doc
+(`apiserver_current_inflight_requests`) antes de assumir que é algo mais sério — se a fila estiver
+baixa, a API em si está saudável, só o containerd do node é que está travado.
+
+**Fix**: como o k3s roda o `containerd` **embutido no próprio processo** (não existe um
+`containerd.service` separado pra reiniciar), a única forma de reiniciar o containerd é reiniciar
+o `k3s` inteiro no node afetado:
+```bash
+ssh ubuntu@<ip-do-node> "sudo systemctl restart k3s"
+```
+Isso derruba a API server do cluster por alguns segundos (afeta todos os nodes brevemente), mas
+destrava o containerd. Esperar uns 10-15 minutos depois — a maioria dos pods se recupera sozinha
+conforme o containerd volta a responder dentro do prazo (visto na prática: 42 → 37 → 35 → 33 → 30
+→ 25 → 3 → 0 pods quebrados ao longo de ~15 minutos, sem mais nenhuma ação).
+
+**Se sobrar algum pod preso mesmo depois da espera**: só aí forçar a recriação do sandbox
+individual:
+```bash
+kubectl --context k8s-ci delete pod <nome> -n <namespace> --force --grace-period=0
+```
+Mas dar a chance de recuperação natural primeiro — vários "zumbis" aparentes eram só lentos pra se
+recuperar sozinhos, não travados de verdade (achado real: de 4 pods ainda quebrados numa checagem,
+3 se recuperaram sozinhos nos minutos seguintes sem nenhuma ação, só 1 precisou do `--force`).
+
+**Efeito em cascata a esperar**: componentes com dependência direta de outro pod no mesmo node só
+se recuperam DEPOIS da dependência real — ex., os sidecars do CSI do Longhorn
+(`csi-provisioner`/`csi-resizer`/`csi-attacher`/`csi-snapshotter`) conectam num socket Unix
+exposto pelo container `longhorn-csi-plugin` do mesmo pod; enquanto ele não sobe, os sidecars
+ficam retry-ando `dial unix /csi/csi.sock: connection refused` -- isso é esperado, não é um bug
+separado, só espera a dependência real resolver primeiro.
+
 ## Como interpretar o conjunto
 
 Nenhum desses comandos sozinho prova a causa — eles se completam:
@@ -136,3 +202,6 @@ Nenhum desses comandos sozinho prova a causa — eles se completam:
   afetando etcd e indiretamente o apiserver.
 - Item 3 aparecendo isolado, sem os outros estarem saturados → suspeitar de outra causa (rede entre
   o `cilium-operator` e o apiserver, não volume/I/O) — nesse caso, investigar separado.
+- Item 1 baixo (fila do apiserver normal) + pods quebrados concentrados num **único node**, com o
+  padrão "is reserved for `<hash>`" do item 7 → não é saturação de cluster, é containerd travado
+  especificamente naquele node — `systemctl restart k3s` só nele, não precisa mexer no resto.
