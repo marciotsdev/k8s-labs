@@ -101,6 +101,14 @@ spec:
             type: none
           autoscaling:
             enabled: false
+          # Achado real (17/12): o default (failureThreshold 30 x
+          # periodSeconds 10 = 5min) e curto demais pro boot documentado
+          # (~9min no pior caso, achado nº 6 da entrega de 16/12) -- a
+          # sonda matava o pod repetidas vezes antes dele terminar de
+          # subir, ciclo de crash loop (82 restarts observados). 90x10s =
+          # 15min de margem.
+          startupProbe:
+            failureThreshold: 90
           service:
             type: LoadBalancer
           env:
@@ -117,6 +125,10 @@ spec:
               enabled: false
           autoscaling:
             enabled: false
+          # Mesmo achado do api acima -- mesmo tipo de crash loop
+          # observado no gateway (80 restarts).
+          startupProbe:
+            failureThreshold: 90
           env:
             - name: MONGO_URI
               valueFrom:
