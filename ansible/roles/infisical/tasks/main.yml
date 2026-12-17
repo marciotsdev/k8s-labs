@@ -19,15 +19,16 @@
   no_log: true
 
 - name: Sobe o Infisical (backend + redis)
+  # Achado real (2026-12-17): docker compose up -d ja detecta config
+  # mudada e recria o servico sozinho -- um --force-recreate separado
+  # logo em seguida (versao anterior desta role) interrompia a migracao
+  # do banco no meio do primeiro boot, deixando a trava do knex presa
+  # (infisical_migrations_lock.is_locked = 1), travando toda tentativa
+  # seguinte com "Migration table is already locked".
   command: docker compose -f {{ infisical_dir }}/docker-compose.yml up -d
   become: true
   register: infisical_compose_up
   changed_when: "'Started' in infisical_compose_up.stderr or 'Created' in infisical_compose_up.stderr or 'Recreated' in infisical_compose_up.stderr"
-
-- name: Recria se o compose mudou (ex. rotacao de segredo)
-  command: docker compose -f {{ infisical_dir }}/docker-compose.yml up -d --force-recreate
-  become: true
-  when: infisical_compose.changed
 
 - name: Confirma que os containers estao rodando
   command: docker inspect -f "{{ '{{' }}.State.Running{{ '}}' }}" {{ item }}
