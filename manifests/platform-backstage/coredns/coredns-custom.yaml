@@ -33,3 +33,15 @@ data:
             fallthrough
         }
     }
+  # Achado real (17/12): o ClusterIssuer do infisical-issuer roda DENTRO
+  # do cluster e precisa resolver infisical.lab.local pra autenticar na
+  # API -- mas o CoreDNS interno do cluster nao conhece a zona lab.local
+  # (so o CoreDNS proprio do lab, na docker-standalone, conhece). Mesmo
+  # mecanismo do ministack.server acima, mas usando "forward" em vez de
+  # "hosts" -- a zona lab.local tem varios registros dinamicos (ver
+  # ansible/roles/coredns), nao vale a pena duplicar cada um aqui.
+  lab-local.server: |
+    lab.local:53 {
+        errors
+        forward . 192.168.15.91
+    }
