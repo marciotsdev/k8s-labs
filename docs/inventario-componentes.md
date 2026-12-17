@@ -2,9 +2,11 @@
 
 > Levantado originalmente em 2026-11-25 a partir do estado declarado em `terraform/*.tfvars`,
 > `ansible/inventory/*.ini` e `manifests/` + `gitops-manifests/`, validado contra o cluster vivo
-> no mesmo dia. **Atualizado em 2026-12-16** com o fechamento do item APIM: **Gravitee APIM core**
+> no mesmo dia. **Atualizado em 2026-12-17**: **DNS local do lab implementado** (CoreDNS, nova VM
+> `docker-standalone`, zona `lab.local`) e **dashboard do Traefik exposto** (`IngressRoute`,
+> `traefik.lab.local`). Revisão anterior (16/12) fechou o item APIM: **Gravitee APIM core**
 > (Gateway+Management API+Console+Portal) implementado no `k8s-tools`, com **MongoDB standalone**
-> (`mongodb-shared`, 3 VMs fora de qualquer cluster k8s) como backend. Revisão anterior (15/12)
+> (`mongodb-shared`, 3 VMs fora de qualquer cluster k8s) como backend. Revisão de 15/12
 > cobriu **observabilidade centralizada** (Prometheus+Grafana no `k8s-tools`, coletando os 3
 > clusters) e **Hubble habilitado nos 3 clusters** (substitui o Kiali do roadmap original). Revisão
 > de 14/12 cobriu CNI do `k8s-tools` migrado de Flannel pra Cilium e **SSO completo via Keycloak**
@@ -78,6 +80,15 @@
   no pod —, e `ui.baseURL`/`portal.baseURL` num `config.json` estático separado da config do
   backend). Validado de ponta a ponta no navegador real: Console e Developer Portal carregando,
   autenticação funcionando.
+- **2026-12-17**: **Dashboard do Traefik exposto** (`IngressRoute` reaproveitando o entrypoint
+  `websecure` já exposto, sem Service novo) e **DNS local do lab implementado**: nova VM genérica
+  `docker-standalone` (fora de qualquer cluster k8s, de propósito — não amarrar a resolução de
+  nome do lab à saúde de um cluster, já instável antes neste projeto) rodando **CoreDNS** via
+  Docker (`restart: unless-stopped`), zona `lab.local` com round-robin real entre os nós de cada
+  Service LoadBalancer. Achado real na criação da VM: o mesmo problema do "Still creating..."
+  documentado em `docs/cilium-boot-diagnostics.md` se repetiu aqui (`agent_enabled=true` sem a
+  flag `cloudinit_install_agent` — esquecida no primeiro `tfvars` desta VM), contornado instalando
+  o `qemu-guest-agent` manualmente via SSH enquanto o `apply` aguardava.
 
 ## 0b. Achados da validação ao vivo (histórico, 2026-11-25)
 
@@ -113,6 +124,7 @@
 | **mongodb-shared-1** | **2039** | **.88** | 2 | 3GB | 20GB + 20GB (dados, XFS) | DATA | MongoDB replica set — **novo (2026-12-16)**, backend do Gravitee APIM, standalone |
 | **mongodb-shared-2** | **2040** | **.89** | 2 | 3GB | 20GB + 20GB (dados, XFS) | DATA | MongoDB replica set (Primary) |
 | **mongodb-shared-3** | **2041** | **.90** | 2 | 3GB | 20GB + 20GB (dados, XFS) | DATA | MongoDB replica set |
+| **docker-standalone** | **2042** | **.91** | 2 | 3GB | 30GB | DATA | VM genérica pra Docker — **novo (2026-12-17)**, hoje só o CoreDNS |
 
 **Desprovisionado** (não existe mais, código só na tag git): `k8s-labs-cp/w1/w2` (2018-2020,
 .67-.69) — cluster de estudo original "5 pilares", destruído em 2026-11-17, tag
@@ -229,6 +241,12 @@ k3s via `ansible/roles/k3s-cluster`, CNI Cilium. **Nunca afetado pela crise de d
 - **node-exporter** (hostNetwork, porta 9100) + **kube-state-metrics** (Deployment,
   `LoadBalancer:8081` — porta `8080` default colide com o próprio Argo CD Server deste cluster) —
   alvo de scrape do Prometheus central (`k8s-tools`), instalados via Argo CD em 2026-12-15.
+- **Dashboard do Traefik** (`IngressRoute`, `manifests/platform-backstage/traefik/`, aplicado
+  direto via `kubectl`, fora do Argo CD de propósito — é infraestrutura nativa do Traefik/k3s, não
+  uma aplicação do cluster) — **novo em 2026-12-17**. O dashboard já vinha habilitado por padrão
+  (`--api.dashboard=true`), mas só escutava no entrypoint interno `traefik` (8080), sem nenhum
+  `Service` apontando pra ele. Reaproveita o entrypoint `websecure` (443), já exposto no `Service`
+  `LoadBalancer` do Traefik, em vez de abrir porta nova. `https://traefik.lab.local`.
 
 ## 4. Cluster `k8s-tools` (platform-tools) — NOVO, ferramentas de plataforma compartilhadas
 
@@ -269,11 +287,11 @@ externo.
   `http://gravitee.lab.local:82`, Management API `http://gravitee.lab.local:83`. Hostname
   `gravitee.lab.local` é obrigatório (não IP) — a validação própria do Gravitee
   (`InstallationAccessQueryServiceImpl`, via `com.google.common.net.InternetDomainName` do Guava)
-  rejeita IP literal como host; resolvido hoje via entrada no `hosts` do navegador do Marcio (sem
-  DNS compartilhado no lab ainda — item pendente). Autenticação padrão `admin`/`admin` (trocar
-  antes de qualquer uso real); integração com Keycloak SSO é item pendente. **Status: validado de
-  ponta a ponta no navegador real (Console e Developer Portal carregando, autenticação
-  funcionando)**.
+  rejeita IP literal como host; resolvido em 2026-12-16 via entrada manual no `hosts` do navegador
+  (provisório), e de vez em 2026-12-17 pelo **CoreDNS do lab** (ver seção 5, zona `lab.local` com
+  round-robin pros 3 nós deste cluster). Autenticação padrão `admin`/`admin` (trocar antes de
+  qualquer uso real); integração com Keycloak SSO é item pendente. **Status: validado de ponta a
+  ponta no navegador real (Console e Developer Portal carregando, autenticação funcionando)**.
 
 ## 5. VMs standalone (fora de qualquer cluster k3s)
 
@@ -285,6 +303,7 @@ externo.
 | wazuh | SIEM — Manager+Indexer+Dashboard v4.14 | Agente Ansible em todos os hosts do lab (incl. os 4 nós novos do k8s-ci); SCA ativo, substituiu o Lynis (decomissionado 2026-12-06) |
 | postgres-shared-1/2/3 | Postgres HA compartilhado (Patroni+etcd+HAProxy) | Forgejo + Keycloak; Backstage continua isolado no Postgres dele |
 | mongodb-shared-1/2/3 | MongoDB replica set (Percona Server 7.0) | Backend do Gravitee APIM — fora de qualquer cluster k8s de propósito, nomeado "shared" pra não ficar amarrado só ao Gravitee no futuro (novo, 2026-12-16) |
+| docker-standalone | VM genérica pra qualquer serviço via Docker fora de qualquer cluster k8s | **Novo, 2026-12-17**. Role `docker-host` (Docker Engine + Compose) separada da role do serviço em si — a mesma VM fica pronta pra hospedar outras coisas sem Terraform/VM nova a cada vez. Primeiro ocupante: **CoreDNS** (zona `lab.local`, `docker-compose`, `restart: unless-stopped`). Deliberadamente fora do `k8s-tools`: não amarrar a resolução de nome do lab inteiro à saúde de um cluster k8s (já tivemos incidentes reais de instabilidade neste projeto — containerd travado, boot-churn, cert do Hubble) |
 
 ## 6. Pendente / planejado (não implementado ainda)
 
@@ -304,10 +323,19 @@ externo.
 - **Dashboard Grafana usando o label `cluster`** — Prometheus+Grafana+Hubble já implementados
   (2026-12-15, ver seções 2/3/4), falta montar/importar um dashboard que compare os 3 clusters
   lado a lado usando o label `cluster` adicionado nos `additionalScrapeConfigs`.
-- **DNS local pro lab** (ex. dnsmasq/Pi-hole/CoreDNS dedicado) — hoje `gravitee.lab.local` e
-  `backstage.lab.local` dependem de entrada manual no `hosts` de cada máquina que acessa; uma
-  ferramenta de DNS local resolveria `*.lab.local` pra qualquer dispositivo da rede de uma vez.
-  Ideia levantada em 2026-12-16, nenhuma ferramenta escolhida nem implementação iniciada.
+- **DNS local pro lab — implementado em 2026-12-17** (CoreDNS, VM `docker-standalone`, zona
+  `lab.local`, ver seção 5). Pendência que resta: **apontar os dispositivos da LAN pra
+  `192.168.15.91` como DNS** (hoje só testado via `dig` direto contra o servidor) — configuração de
+  rede fora do laboratório em si (DHCP do roteador, se suportar DNS customizado, ou manual por
+  dispositivo), decisão do Marcio.
+- **Avaliar migrar o Semaphore UI pra VM `docker-standalone`** (levantado em 2026-12-17, depois da
+  `docker-standalone` já existir pro CoreDNS) — consolidaria mais uma VM. Ressalva técnica: o
+  Semaphore hoje é instalado nativamente via `.deb` (não Docker), com uma correção já validada
+  (17/11) pra persistência das chaves de criptografia do `config.json` no host remoto; migrar pra
+  container exigiria revalidar isso com volume montado, além de resolver o acesso do Semaphore às
+  chaves SSH do lab (ele mesmo executa `ansible-playbook` contra o resto do ambiente) de dentro de
+  um container. Se for adiante, recapacitar a VM (hoje 2 vCPU/3GB, dimensionada só pro CoreDNS).
+  Nenhuma decisão final nem implementação iniciada.
 
 ## 7. Fora de escopo deste levantamento
 
