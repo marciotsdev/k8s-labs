@@ -328,13 +328,13 @@ externo.
   `gravitee.lab.local` resolvendo com round-robin real entre os nós de cada cluster. **Achado
   real**: o container do CoreDNS ficou "zumbi" na primeira tentativa (criado antes do fix do
   `systemd-resolved`, porta nunca de fato publicada mesmo com o `docker ps` mostrando `Up`) —
-  resolvido com `docker compose down && up -d` depois da porta 53 estar livre. Pendência que
-  resta: **apontar os dispositivos da LAN pra `192.168.15.91` como DNS** — configuração de rede
-  fora do laboratório em si (DHCP do roteador, se suportar DNS customizado, ou manual por
-  dispositivo), decisão do Marcio. **Atenção**: `.local` é reservado pra mDNS (RFC 6762) — alguns
-  dispositivos (macOS/iOS/Android, via Bonjour/mDNS Responder) podem tentar resolver `*.local` por
-  multicast antes de consultar o DNS configurado. Testar num Windows primeiro antes de espalhar
-  pro resto da LAN.
+  resolvido com `docker compose down && up -d` depois da porta 53 estar livre. **Decisão de
+  escopo (17/12)**: não apontar o DHCP do roteador pra `192.168.15.91` — isso afetaria a rede
+  inteira da casa (celulares, TVs, dispositivos de terceiros), não só as máquinas usadas pro
+  laboratório. Fica só por configuração manual, por dispositivo, nas máquinas que realmente
+  trabalham no lab. **Atenção**: `.local` é reservado pra mDNS (RFC 6762) — alguns dispositivos
+  (macOS/iOS/Android, via Bonjour/mDNS Responder) podem tentar resolver `*.local` por multicast
+  antes de consultar o DNS configurado.
 - **Avaliar migrar o Semaphore UI pra VM `docker-standalone`** (levantado em 2026-12-17, depois da
   `docker-standalone` já existir pro CoreDNS) — consolidaria mais uma VM. Ressalva técnica: o
   Semaphore hoje é instalado nativamente via `.deb` (não Docker), com uma correção já validada
