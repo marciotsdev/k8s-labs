@@ -1,0 +1,24 @@
+# Dashboard nativo do Traefik -- ja vem habilitado por padrao no k3s
+# (--api.dashboard=true no deployment), mas so escuta no entrypoint interno
+# "traefik" (porta 8080), que nao estava exposto em nenhum Service. Este
+# IngressRoute usa o mesmo entrypoint "websecure" (443) que ja serve o
+# Backstage -- reaproveita o certificado efemero atual do Traefik, sem
+# criar nenhum segredo/TLS novo. Mesmo padrao *.lab.local dos outros
+# servicos do lab.
+#
+# Nao e gerenciado via Argo CD de proposito: e infraestrutura do proprio
+# Traefik (componente nativo do k3s), nao uma aplicacao do cluster.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: traefik-dashboard
+  namespace: kube-system
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`traefik.lab.local`)
+      kind: Rule
+      services:
+        - name: api@internal
+          kind: TraefikService
