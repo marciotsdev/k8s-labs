@@ -2,9 +2,12 @@
 
 > Levantado originalmente em 2026-11-25 a partir do estado declarado em `terraform/*.tfvars`,
 > `ansible/inventory/*.ini` e `manifests/` + `gitops-manifests/`, validado contra o cluster vivo
-> no mesmo dia. **Atualizado em 2026-12-17**: **DNS local do lab implementado** (CoreDNS, nova VM
-> `docker-standalone`, zona `lab.local`) e **dashboard do Traefik exposto** (`IngressRoute`,
-> `traefik.lab.local`). Revisão anterior (16/12) fechou o item APIM: **Gravitee APIM core**
+> no mesmo dia. **Atualizado em 2026-12-17 (2ª revisão do dia)**: **Infisical implementado**
+> (PKI/Certificate Manager + cofre de segredos, `infisical.lab.local`) na VM `docker-standalone`
+> — decisão deliberada mesmo com o `infisical-issuer` (ponte pro `cert-manager`) ainda imaturo,
+> por valor de portfólio/estudo. Revisão anterior do mesmo dia: **DNS local do lab implementado**
+> (CoreDNS, nova VM `docker-standalone`, zona `lab.local`) e **dashboard do Traefik exposto**
+> (`IngressRoute`, `traefik.lab.local`). Revisão de 16/12 fechou o item APIM: **Gravitee APIM core**
 > (Gateway+Management API+Console+Portal) implementado no `k8s-tools`, com **MongoDB standalone**
 > (`mongodb-shared`, 3 VMs fora de qualquer cluster k8s) como backend. Revisão de 15/12
 > cobriu **observabilidade centralizada** (Prometheus+Grafana no `k8s-tools`, coletando os 3
@@ -89,6 +92,30 @@
   documentado em `docs/cilium-boot-diagnostics.md` se repetiu aqui (`agent_enabled=true` sem a
   flag `cloudinit_install_agent` — esquecida no primeiro `tfvars` desta VM), contornado instalando
   o `qemu-guest-agent` manualmente via SSH enquanto o `apply` aguardava.
+- **2026-12-17 (2ª entrega do dia)**: **Infisical implementado** na `docker-standalone`
+  (`infisical.lab.local`, `v0.167.28`, via Docker Compose) — PKI (Certificate Manager) + cofre de
+  segredos. Decisão de pesquisa (comparando `step-ca`, EJBCA, Dogtag, OpenXPKI, Boulder, Vault):
+  escolhido deliberadamente **mesmo sabendo que o `infisical-issuer`** (ponte pro `cert-manager`
+  dos clusters) **é imaturo** (10 estrelas, auth Kubernetes não confirmada) — motivo explícito foi
+  valor de portfólio/estudo, não a opção tecnicamente mais segura. VM redimensionada (2 vCPU/3GB →
+  4 vCPU/8GB) pra caber; Postgres reaproveitado do `postgres-shared` (mesmo padrão
+  Keycloak/Forgejo), sem banco dedicado — evita o dimensionamento oficial pesado
+  (2 vCPU/8GB/100GB só pro Postgres, pensado pra empresa real). **Dois achados reais na subida**:
+  (1) a role tinha um `--force-recreate` logo depois do primeiro `up -d`, que sempre interrompia a
+  migração do banco no meio (arquivo "muda" na 1ª execução por definição) — deixava a trava do
+  Knex presa (`infisical_migrations_lock.is_locked=1`), travando todo boot seguinte com
+  `Migration table is already locked`; corrigido removendo o `force-recreate` (o `up -d` sozinho já
+  recria o que mudou); (2) o próprio ato de `docker restart` manual, feito ainda em diagnóstico
+  antes da correção, recriou a mesma trava — a sequência de migrações do Infisical é longa (dezenas
+  de passos internos, cada um com lock próprio), interromper no meio sempre deixa presa. Lição:
+  depois de destravar, **não mexer mais**, só esperar. (3) **Achado de rede, não de infra**: mesmo
+  com `infisical.lab.local` resolvendo certo no CoreDNS, o Windows retornava "não existe" — o
+  cliente DNS do Windows manda a consulta em paralelo pro servidor IPv4 configurado *e* pro
+  resolvedor IPv6 que o próprio roteador anuncia via Router Advertisement, aceitando a primeira
+  resposta que chegar; o roteador responde rápido com NXDOMAIN (não conhece `lab.local`),
+  ganhando a corrida às vezes. Corrigido com uma regra NRPT (`Add-DnsClientNrptRule -Namespace
+  ".lab.local" -NameServers "192.168.15.91"`, no Windows, como administrador) — fixa só a zona
+  `lab.local` no CoreDNS, sem desligar IPv6 nem mexer em mais nada.
 
 ## 0b. Achados da validação ao vivo (histórico, 2026-11-25)
 
@@ -303,7 +330,7 @@ externo.
 | wazuh | SIEM — Manager+Indexer+Dashboard v4.14 | Agente Ansible em todos os hosts do lab (incl. os 4 nós novos do k8s-ci); SCA ativo, substituiu o Lynis (decomissionado 2026-12-06) |
 | postgres-shared-1/2/3 | Postgres HA compartilhado (Patroni+etcd+HAProxy) | Forgejo + Keycloak; Backstage continua isolado no Postgres dele |
 | mongodb-shared-1/2/3 | MongoDB replica set (Percona Server 7.0) | Backend do Gravitee APIM — fora de qualquer cluster k8s de propósito, nomeado "shared" pra não ficar amarrado só ao Gravitee no futuro (novo, 2026-12-16) |
-| docker-standalone | VM genérica pra qualquer serviço via Docker fora de qualquer cluster k8s | **Novo, 2026-12-17**. Role `docker-host` (Docker Engine + Compose) separada da role do serviço em si — a mesma VM fica pronta pra hospedar outras coisas sem Terraform/VM nova a cada vez. Primeiro ocupante: **CoreDNS** (zona `lab.local`, `docker-compose`, `restart: unless-stopped`). Deliberadamente fora do `k8s-tools`: não amarrar a resolução de nome do lab inteiro à saúde de um cluster k8s (já tivemos incidentes reais de instabilidade neste projeto — containerd travado, boot-churn, cert do Hubble) |
+| docker-standalone | VM genérica pra qualquer serviço via Docker fora de qualquer cluster k8s | **Novo, 2026-12-17**, **redimensionada no mesmo dia** (2 vCPU/3GB → 4 vCPU/8GB pro Infisical). Role `docker-host` (Docker Engine + Compose) separada da role de cada serviço — a mesma VM fica pronta pra hospedar outras coisas sem Terraform/VM nova a cada vez. Ocupantes: **CoreDNS** (zona `lab.local`) e **Infisical** (PKI + cofre de segredos, Postgres reaproveitado do `postgres-shared`). Deliberadamente fora do `k8s-tools`: não amarrar a resolução de nome/segredos do lab inteiro à saúde de um cluster k8s (já tivemos incidentes reais de instabilidade neste projeto — containerd travado, boot-churn, cert do Hubble) |
 
 ## 6. Pendente / planejado (não implementado ainda)
 
@@ -319,7 +346,14 @@ externo.
   já fechado pra Backstage/Argo CD/Forgejo) — hoje só usa o admin local padrão `admin`/`admin`.
 - **Velero** (backup/snapshot, integração nativa com snapshots do Longhorn).
 - **cert-manager** — automatizar TLS do Ingress (hoje autoassinado manual onde existe Ingress;
-  a maioria dos serviços do lab usa `Service LoadBalancer` HTTP puro, sem TLS nenhum).
+  a maioria dos serviços do lab usa `Service LoadBalancer` HTTP puro, sem TLS nenhum). **Decisão
+  de 17/12**: a CA vai ser o módulo PKI do **Infisical** (ver seção 5/item DNS abaixo), via
+  `infisical-issuer`, mesmo esse sendo imaturo — escolhido por valor de portfólio. Pendências
+  concretas: (a) configurar uma CA de verdade dentro do Infisical (Certificate Manager); (b)
+  instalar `cert-manager` no `k8s-backstage` (Application já redigida, `application-cert-manager.yaml`,
+  não commitada ainda); (c) instalar e validar o `infisical-issuer`; (d) emitir certificado pro
+  `backstage.lab.local` e `traefik.lab.local`; (e) importar o certificado raiz da CA no Windows
+  (Trusted Root) uma única vez.
 - **Dashboard Grafana usando o label `cluster`** — Prometheus+Grafana+Hubble já implementados
   (2026-12-15, ver seções 2/3/4), falta montar/importar um dashboard que compare os 3 clusters
   lado a lado usando o label `cluster` adicionado nos `additionalScrapeConfigs`.
@@ -334,7 +368,14 @@ externo.
   laboratório. Fica só por configuração manual, por dispositivo, nas máquinas que realmente
   trabalham no lab. **Atenção**: `.local` é reservado pra mDNS (RFC 6762) — alguns dispositivos
   (macOS/iOS/Android, via Bonjour/mDNS Responder) podem tentar resolver `*.local` por multicast
-  antes de consultar o DNS configurado.
+  antes de consultar o DNS configurado. **Achado real adicional (mesmo dia)**: no Windows, mesmo
+  com o DNS IPv4 configurado certo no adaptador, o cliente DNS roda a consulta em paralelo contra
+  o resolvedor IPv6 que o próprio roteador anuncia via Router Advertisement e aceita a primeira
+  resposta — o roteador responde rápido com "não existe" pra qualquer nome novo em `lab.local`,
+  vencendo a corrida às vezes (nomes já em cache continuam parecendo funcionar, mascarando o
+  problema). Corrigido com uma regra NRPT (`Add-DnsClientNrptRule -Namespace ".lab.local"
+  -NameServers "192.168.15.91"`, requer PowerShell administrador) — relevante repetir em qualquer
+  outro dispositivo Windows que for apontado pro CoreDNS no futuro.
 - **Avaliar migrar o Semaphore UI pra VM `docker-standalone`** (levantado em 2026-12-17, depois da
   `docker-standalone` já existir pro CoreDNS) — consolidaria mais uma VM. Ressalva técnica: o
   Semaphore hoje é instalado nativamente via `.deb` (não Docker), com uma correção já validada
