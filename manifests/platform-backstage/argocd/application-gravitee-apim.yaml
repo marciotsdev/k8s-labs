@@ -105,14 +105,21 @@ spec:
           # periodSeconds 10 = 5min) e curto demais pro boot documentado
           # (~9min no pior caso, achado nº 6 da entrega de 16/12) -- a
           # sonda matava o pod repetidas vezes antes dele terminar de
-          # subir, ciclo de crash loop (82 restarts observados). 90x10s =
-          # 15min de margem. Achado real nº2: a chave fica aninhada em
-          # "deployment.startupProbe", nao direto em "api." -- primeira
-          # tentativa (so "api.startupProbe") foi ignorada silenciosamente
-          # pelo Helm (mesma classe de bug ja catalogada neste arquivo).
+          # subir, ciclo de crash loop (82 restarts observados). Achado
+          # real nº2: a chave fica aninhada em "deployment.startupProbe",
+          # nao direto em "api." -- primeira tentativa (so
+          # "api.startupProbe") foi ignorada silenciosamente pelo Helm
+          # (mesma classe de bug ja catalogada neste arquivo). Achado
+          # real nº3: apos recriar as VMs do mongodb-shared do zero
+          # (rename do for_each no Terraform, 17/12), o 1º boot da API
+          # precisa criar TODOS os indices do Mongo pela primeira vez
+          # (custo unico, dezenas de colecoes, ~1-2s cada) -- 90x10s
+          # (15min) ainda nao foi suficiente. 180x10s = 30min de
+          # margem generosa so pra essa migracao de indices; depois
+          # dela completa, os proximos boots sao rapidos de novo.
           deployment:
             startupProbe:
-              failureThreshold: 90
+              failureThreshold: 180
           service:
             type: LoadBalancer
           env:
