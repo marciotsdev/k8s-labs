@@ -1,0 +1,22 @@
+---
+infisical_image: "infisical/infisical:v0.167.28"
+infisical_dir: /opt/infisical
+infisical_site_url: "http://infisical.lab.local"
+
+# Postgres reaproveitado do postgres-shared (mesmo padrao do
+# Keycloak/Forgejo) -- sem banco dedicado so pra isso. Endpoint de escrita
+# do HAProxy (porta 5000), role/database "infisical" criados a mao via
+# psql (mesmo processo manual do Keycloak, decisao de 2026-12-10).
+infisical_db_host: "192.168.15.81"
+infisical_db_port: 5000
+infisical_db_name: infisical
+infisical_db_user: infisical
+
+# Segredos -- nenhum default aqui de proposito (mesmo padrao do
+# semaphore_admin_password, correcao de 17/11): sempre vem de fora via
+# --extra-vars lendo secrets/infisical_*, nunca versionado nem com valor
+# de exemplo neste arquivo.
+# infisical_db_password: (secrets/infisical_db_password)
+# infisical_redis_password: (secrets/infisical_redis_password)
+# infisical_encryption_key: (secrets/infisical_encryption_key)
+# infisical_auth_secret: (secrets/infisical_auth_secret)

@@ -1,0 +1,40 @@
+---
+- name: Cria diretorios do Infisical
+  file:
+    path: "{{ infisical_dir }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  become: true
+  loop:
+    - ""
+    - redis-data
+
+- name: Template docker-compose.yml (contem segredos -- mode 0600)
+  template:
+    src: docker-compose.yml.j2
+    dest: "{{ infisical_dir }}/docker-compose.yml"
+    mode: "0600"
+  become: true
+  register: infisical_compose
+  no_log: true
+
+- name: Sobe o Infisical (backend + redis)
+  command: docker compose -f {{ infisical_dir }}/docker-compose.yml up -d
+  become: true
+  register: infisical_compose_up
+  changed_when: "'Started' in infisical_compose_up.stderr or 'Created' in infisical_compose_up.stderr or 'Recreated' in infisical_compose_up.stderr"
+
+- name: Recria se o compose mudou (ex. rotacao de segredo)
+  command: docker compose -f {{ infisical_dir }}/docker-compose.yml up -d --force-recreate
+  become: true
+  when: infisical_compose.changed
+
+- name: Confirma que os containers estao rodando
+  command: docker inspect -f "{{ '{{' }}.State.Running{{ '}}' }}" {{ item }}
+  become: true
+  register: infisical_running
+  changed_when: false
+  failed_when: infisical_running.stdout != "true"
+  loop:
+    - infisical-redis
+    - infisical-backend

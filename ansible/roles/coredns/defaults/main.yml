@@ -5,7 +5,7 @@ coredns_dir: /opt/coredns
 # Serial da zona -- bump manual (formato YYYYMMDDNN) a cada edicao dos
 # registros abaixo. CoreDNS (plugin "file") so recarrega a zona se o
 # serial mudar.
-coredns_zone_serial: 2026121700
+coredns_zone_serial: 2026121701
 
 # Upstream pra qualquer dominio fora de lab.local (internet, outros hosts
 # da LAN) -- o gateway do roteador primeiro, Cloudflare como fallback.
@@ -26,3 +26,5 @@ coredns_records:
     ips: ["192.168.15.71", "192.168.15.75", "192.168.15.76", "192.168.15.78"]
   - name: gravitee
     ips: ["192.168.15.85", "192.168.15.86", "192.168.15.87"]
+  - name: infisical
+    ips: ["192.168.15.91"]

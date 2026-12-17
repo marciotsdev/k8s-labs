@@ -1,0 +1,34 @@
+services:
+  redis:
+    image: redis:7
+    container_name: infisical-redis
+    restart: unless-stopped
+    # A imagem oficial do redis ignora ALLOW_EMPTY_PASSWORD (isso e coisa
+    # do Bitnami) -- senha de verdade via --requirepass, achado real do
+    # docker-compose.prod.yml oficial (que so "funciona" sem senha).
+    command: redis-server --requirepass {{ infisical_redis_password }}
+    volumes:
+      - {{ infisical_dir }}/redis-data:/data
+    networks:
+      - infisical
+
+  backend:
+    image: {{ infisical_image }}
+    container_name: infisical-backend
+    restart: unless-stopped
+    depends_on:
+      - redis
+    ports:
+      - "80:8080"
+    environment:
+      NODE_ENV: production
+      SITE_URL: "{{ infisical_site_url }}"
+      ENCRYPTION_KEY: "{{ infisical_encryption_key }}"
+      AUTH_SECRET: "{{ infisical_auth_secret }}"
+      DB_CONNECTION_URI: "postgresql://{{ infisical_db_user }}:{{ infisical_db_password }}@{{ infisical_db_host }}:{{ infisical_db_port }}/{{ infisical_db_name }}"
+      REDIS_URL: "redis://:{{ infisical_redis_password }}@redis:6379"
+    networks:
+      - infisical
+
+networks:
+  infisical:

@@ -13,3 +13,4 @@
   roles:
     - docker-host
     - coredns
+    - infisical

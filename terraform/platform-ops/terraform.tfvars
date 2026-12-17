@@ -37,11 +37,17 @@ vms = {
   # saude de um cluster k8s (ja tivemos incidentes reais de cluster
   # instavel neste projeto).
   docker-standalone = {
-    vm_id         = 2042
-    ip            = "192.168.15.91/24"
-    cores         = 2
-    memory        = 3072
-    disk          = 30
+    vm_id = 2042
+    ip    = "192.168.15.91/24"
+    # Redimensionada em 17/12 pra caber o Infisical (PKI + cofre de
+    # segredos, decisao de escopo de arquitetura do mesmo dia): app +
+    # Redis nesta VM, Postgres reaproveitado do postgres-shared (mesmo
+    # padrao do Keycloak/Forgejo) -- evita subir um Postgres dedicado so
+    # pra isso. Bem abaixo do "pequeno" oficial da Infisical (pensado pra
+    # empresa real), suficiente pro trafego de um laboratorio solo.
+    cores        = 4
+    memory       = 8192
+    disk         = 30
     datastore_id  = "DATA"
     tags          = ["lab", "ops", "docker"]
     agent_enabled = true
