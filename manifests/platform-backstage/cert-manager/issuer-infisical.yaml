@@ -8,9 +8,15 @@
 #
 # Pre-requisito (aplicar antes deste manifest):
 #   kubectl --context k8s-backstage create secret generic infisical-issuer-credentials \
-#     --namespace cert-manager \
+#     --namespace infisical-pki-issuer \
 #     --from-literal=clientId=c51f41c4-7417-426e-9bf1-da636f22aaad \
 #     --from-literal=clientSecret="$(cat ../secrets/infisical_cert_manager_client_secret)"
+#
+# Achado real (17/12): pra um ClusterIssuer (cluster-scoped), o proprio
+# controller do infisical-issuer EXIGE que o Secret referenciado viva no
+# mesmo namespace onde ele roda (infisical-pki-issuer) -- rejeita
+# referencia cross-namespace mesmo com namespace explicito no campo,
+# erro "must resolve within <namespace do controller>".
 apiVersion: infisical-issuer.infisical.com/v1alpha1
 kind: ClusterIssuer
 metadata:
@@ -24,9 +30,9 @@ spec:
     universal:
       clientIdRef:
         name: infisical-issuer-credentials
-        namespace: cert-manager
+        namespace: infisical-pki-issuer
         key: clientId
       clientSecretRef:
         name: infisical-issuer-credentials
-        namespace: cert-manager
+        namespace: infisical-pki-issuer
         key: clientSecret
