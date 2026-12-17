@@ -2,12 +2,14 @@
 
 > Levantado originalmente em 2026-11-25 a partir do estado declarado em `terraform/*.tfvars`,
 > `ansible/inventory/*.ini` e `manifests/` + `gitops-manifests/`, validado contra o cluster vivo
-> no mesmo dia. **Atualizado em 2026-12-15** com tudo que mudou desde a última revisão (14/12):
-> **observabilidade centralizada** (Prometheus+Grafana no `k8s-tools`, coletando os 3 clusters) e
-> **Hubble habilitado nos 3 clusters** (substitui o Kiali do roadmap original — não exige service
-> mesh). Revisão anterior (14/12) cobriu CNI do `k8s-tools` migrado de Flannel pra Cilium e **SSO
-> completo via Keycloak** nas três ferramentas principais do lab (Backstage, Argo CD, Forgejo).
-> Serve de base factual para os diagramas de arquitetura e fluxo de entrega.
+> no mesmo dia. **Atualizado em 2026-12-16** com o fechamento do item APIM: **Gravitee APIM core**
+> (Gateway+Management API+Console+Portal) implementado no `k8s-tools`, com **MongoDB standalone**
+> (`mongodb-shared`, 3 VMs fora de qualquer cluster k8s) como backend. Revisão anterior (15/12)
+> cobriu **observabilidade centralizada** (Prometheus+Grafana no `k8s-tools`, coletando os 3
+> clusters) e **Hubble habilitado nos 3 clusters** (substitui o Kiali do roadmap original). Revisão
+> de 14/12 cobriu CNI do `k8s-tools` migrado de Flannel pra Cilium e **SSO completo via Keycloak**
+> nas três ferramentas principais do lab (Backstage, Argo CD, Forgejo). Serve de base factual para
+> os diagramas de arquitetura e fluxo de entrega.
 
 ## 0. Mudanças desde 2026-12-02 (resumo)
 
@@ -62,6 +64,20 @@
   + `kube-state-metrics` (LoadBalancer) — achado real: `kube-state-metrics` colide com a porta do
   Argo CD Server no `k8s-backstage` (ambos usam 8080 por padrão), corrigido pra porta `8081` só
   nesse cluster.
+- **2026-12-16**: **Gravitee APIM implementado** (fecha o item APIM do roadmap, pesquisa de 12/12
+  escolheu Gravitee). Só o **core** nesta entrega (Gateway+Management API+Console+Portal), sem o
+  GKO (Kubernetes Operator — é cliente do core, não substituto, decisão de escopo). Backend
+  **MongoDB standalone** (`mongodb-shared`, 3 VMs, Percona Server for MongoDB 7.0) — decisão
+  explícita de não colocar isso dentro de nenhum cluster k8s (seria desproporcional pra guardar só
+  metadado de configuração de um Gateway). 16 bugs reais em cadeia no total: 5 no MongoDB
+  (cloud-init/dpkg, `pidFilePath` vs unit do systemd, `fork: true` vs `Type=forking`, bool
+  explícito em condicional do Ansible, conexão replica-set-aware) e 9 no Gravitee (`analytics`
+  aninhado errado, reporter de Elasticsearch próprio do gateway, Secret esquecido no meio do
+  fluxo, `authSource` errado, HPA em ciclo vicioso de disputa de CPU, `installation.api.url`
+  exigindo hostname — rejeita IP literal, confirmado inspecionando o bytecode da validação direto
+  no pod —, e `ui.baseURL`/`portal.baseURL` num `config.json` estático separado da config do
+  backend). Validado de ponta a ponta no navegador real: Console e Developer Portal carregando,
+  autenticação funcionando.
 
 ## 0b. Achados da validação ao vivo (histórico, 2026-11-25)
 
@@ -94,6 +110,9 @@
 | ministack | 2007 | .56 | 4 | 4GB | 40GB | **DATA** | Emulador AWS local (standalone) — recriada do zero 2026-12-08 |
 | floci-az | 2030 | .79 | 4 | 4GB | 40GB | data02-thin | Emulador Azure local (standalone) |
 | wazuh | 2031 | .80 | 8 | 12GB | 100GB | data02-thin | SIEM — Manager+Indexer+Dashboard (standalone) |
+| **mongodb-shared-1** | **2039** | **.88** | 2 | 3GB | 20GB + 20GB (dados, XFS) | DATA | MongoDB replica set — **novo (2026-12-16)**, backend do Gravitee APIM, standalone |
+| **mongodb-shared-2** | **2040** | **.89** | 2 | 3GB | 20GB + 20GB (dados, XFS) | DATA | MongoDB replica set (Primary) |
+| **mongodb-shared-3** | **2041** | **.90** | 2 | 3GB | 20GB + 20GB (dados, XFS) | DATA | MongoDB replica set |
 
 **Desprovisionado** (não existe mais, código só na tag git): `k8s-labs-cp/w1/w2` (2018-2020,
 .67-.69) — cluster de estudo original "5 pilares", destruído em 2026-11-17, tag
@@ -241,6 +260,20 @@ externo.
   Longhorn aqui). Validado de ponta a ponta: sync `Healthy`, todos os alvos de scrape `up`.
 - **Hubble** (relay + UI, habilitado em 2026-12-15) — instalado desde o dia 1 com `cluster.name`
   correto, sem o bug de certificado que afetou o k8s-backstage.
+- **Gravitee APIM** (chart oficial `graviteeio/apim` 4.14.12, instalado via Argo CD em
+  2026-12-16) — só o **core** (Gateway+Management API+Console+Portal), sem o GKO (Kubernetes
+  Operator, fica pra depois por decisão de escopo). `analytics.type: none` desliga o Elasticsearch
+  opcional. Backend: **MongoDB standalone** (`mongodb-shared`, ver seção 5), nunca dentro de
+  nenhum cluster k8s. Exposto via `LoadBalancer` em 4 portas: Console
+  `http://gravitee.lab.local:8002`, Developer Portal `http://gravitee.lab.local:8003`, Gateway
+  `http://gravitee.lab.local:82`, Management API `http://gravitee.lab.local:83`. Hostname
+  `gravitee.lab.local` é obrigatório (não IP) — a validação própria do Gravitee
+  (`InstallationAccessQueryServiceImpl`, via `com.google.common.net.InternetDomainName` do Guava)
+  rejeita IP literal como host; resolvido hoje via entrada no `hosts` do navegador do Marcio (sem
+  DNS compartilhado no lab ainda — item pendente). Autenticação padrão `admin`/`admin` (trocar
+  antes de qualquer uso real); integração com Keycloak SSO é item pendente. **Status: validado de
+  ponta a ponta no navegador real (Console e Developer Portal carregando, autenticação
+  funcionando)**.
 
 ## 5. VMs standalone (fora de qualquer cluster k3s)
 
@@ -251,6 +284,7 @@ externo.
 | floci-az | Emulador Azure (API de dados do Cosmos DB) | Alvo real do Crossplane (`XCosmosDatabase` via `provider-http`), validado |
 | wazuh | SIEM — Manager+Indexer+Dashboard v4.14 | Agente Ansible em todos os hosts do lab (incl. os 4 nós novos do k8s-ci); SCA ativo, substituiu o Lynis (decomissionado 2026-12-06) |
 | postgres-shared-1/2/3 | Postgres HA compartilhado (Patroni+etcd+HAProxy) | Forgejo + Keycloak; Backstage continua isolado no Postgres dele |
+| mongodb-shared-1/2/3 | MongoDB replica set (Percona Server 7.0) | Backend do Gravitee APIM — fora de qualquer cluster k8s de propósito, nomeado "shared" pra não ficar amarrado só ao Gravitee no futuro (novo, 2026-12-16) |
 
 ## 6. Pendente / planejado (não implementado ainda)
 
@@ -259,19 +293,21 @@ externo.
 - **Integrar mais ferramentas no SSO**: Tekton Dashboard, Wazuh e Semaphore ainda usam login
   próprio/local — fora do escopo do trabalho de 2026-12-14 (só Backstage, Argo CD e Forgejo).
 - **Migrar Backstage pro Postgres HA compartilhado** — ainda isolado no Postgres dele próprio.
-- **APIM open source**: pesquisa com fontes oficiais feita em 2026-12-12 (lista de conformidade do
-  Gateway API do k8s.io, licenciamento de cada projeto) — **Gravitee emergiu como favorito**
-  (único, junto do Kong/Traefik/Envoy Gateway, com conformidade oficial do Gateway API *e*
-  developer portal open source/Apache 2.0, diferente do Kong que trava isso no Konnect/Enterprise).
-  Achado técnico relevante: o Gravitee Kubernetes Operator não substitui o APIM, é um cliente dele
-  — precisa primeiro do Gateway+Management API+Console+Portal rodando (MongoDB, não reaproveita o
-  Postgres HA do lab). Nenhuma decisão final de produto nem implementação iniciada.
+- **Gravitee APIM — concluído em 2026-12-16** (core completo, ver seção 4). Pendências
+  específicas: (a) **GKO** (Kubernetes Operator) — fica pra uma próxima sessão, decisão de escopo;
+  (b) criar a primeira API de teste no Gateway, validando o fluxo completo (Console → publicar API
+  → Gateway expõe → chamada real); (c) **integrar no Keycloak SSO**, 4ª ferramenta (mesmo padrão
+  já fechado pra Backstage/Argo CD/Forgejo) — hoje só usa o admin local padrão `admin`/`admin`.
 - **Velero** (backup/snapshot, integração nativa com snapshots do Longhorn).
 - **cert-manager** — automatizar TLS do Ingress (hoje autoassinado manual onde existe Ingress;
   a maioria dos serviços do lab usa `Service LoadBalancer` HTTP puro, sem TLS nenhum).
 - **Dashboard Grafana usando o label `cluster`** — Prometheus+Grafana+Hubble já implementados
   (2026-12-15, ver seções 2/3/4), falta montar/importar um dashboard que compare os 3 clusters
   lado a lado usando o label `cluster` adicionado nos `additionalScrapeConfigs`.
+- **DNS local pro lab** (ex. dnsmasq/Pi-hole/CoreDNS dedicado) — hoje `gravitee.lab.local` e
+  `backstage.lab.local` dependem de entrada manual no `hosts` de cada máquina que acessa; uma
+  ferramenta de DNS local resolveria `*.lab.local` pra qualquer dispositivo da rede de uma vez.
+  Ideia levantada em 2026-12-16, nenhuma ferramenta escolhida nem implementação iniciada.
 
 ## 7. Fora de escopo deste levantamento
 
