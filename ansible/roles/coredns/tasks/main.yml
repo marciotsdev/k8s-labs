@@ -1,4 +1,34 @@
 ---
+# Achado real (2026-12-17): o systemd-resolved do Ubuntu ja ocupa a porta
+# 53 por padrao (stub listener em 127.0.0.53, DNS local da propria VM) --
+# conflita com o bind 0.0.0.0:53 do container ("address already in use").
+# Precisa desligar o stub listener e repontar o /etc/resolv.conf pro
+# arquivo real (com os nameservers de verdade, vindos do DHCP) antes do
+# proprio resolv.conf virar so o CoreDNS -- senao a VM perde resolucao de
+# nome pra si mesma (apt, docker pull etc) assim que o stub cair.
+- name: Desliga o stub listener do systemd-resolved (libera a porta 53)
+  lineinfile:
+    path: /etc/systemd/resolved.conf
+    regexp: '^#?DNSStubListener='
+    line: "DNSStubListener=no"
+  become: true
+  register: coredns_resolved_conf
+
+- name: Reinicia o systemd-resolved se a config mudou
+  systemd:
+    name: systemd-resolved
+    state: restarted
+  become: true
+  when: coredns_resolved_conf.changed
+
+- name: Reaponta /etc/resolv.conf pro arquivo real do systemd-resolved (sem o stub)
+  file:
+    src: /run/systemd/resolve/resolv.conf
+    dest: /etc/resolv.conf
+    state: link
+    force: true
+  become: true
+
 - name: Cria diretorio do CoreDNS
   file:
     path: "{{ coredns_dir }}/{{ item }}"
