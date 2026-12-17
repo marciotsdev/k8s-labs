@@ -106,9 +106,13 @@ spec:
           # (~9min no pior caso, achado nº 6 da entrega de 16/12) -- a
           # sonda matava o pod repetidas vezes antes dele terminar de
           # subir, ciclo de crash loop (82 restarts observados). 90x10s =
-          # 15min de margem.
-          startupProbe:
-            failureThreshold: 90
+          # 15min de margem. Achado real nº2: a chave fica aninhada em
+          # "deployment.startupProbe", nao direto em "api." -- primeira
+          # tentativa (so "api.startupProbe") foi ignorada silenciosamente
+          # pelo Helm (mesma classe de bug ja catalogada neste arquivo).
+          deployment:
+            startupProbe:
+              failureThreshold: 90
           service:
             type: LoadBalancer
           env:
@@ -126,9 +130,19 @@ spec:
           autoscaling:
             enabled: false
           # Mesmo achado do api acima -- mesmo tipo de crash loop
-          # observado no gateway (80 restarts).
-          startupProbe:
-            failureThreshold: 90
+          # observado no gateway (80 restarts). Diferente do api: o
+          # default do gateway.deployment.startupProbe so tem "enabled"
+          # (sem failureThreshold proprio) -- precisa desligar o default
+          # e declarar um customStartupProbe completo (mesmo padrao do
+          # comentario de exemplo no values.yaml oficial do chart).
+          deployment:
+            startupProbe:
+              enabled: false
+            customStartupProbe:
+              tcpSocket:
+                port: http
+              failureThreshold: 90
+              periodSeconds: 10
           env:
             - name: MONGO_URI
               valueFrom:
