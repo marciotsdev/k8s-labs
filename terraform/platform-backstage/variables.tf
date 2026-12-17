@@ -34,26 +34,8 @@ variable "vm_user" {
 }
 
 variable "vms" {
-  type = map(object({
-    vm_id  = number
-    ip     = string
-    cores  = number
-    memory = number
-    disk   = number
-
-    sockets        = optional(number, 1)
-    cpu_type       = optional(string, "host")
-    tags           = optional(list(string), ["lab"])
-    on_boot        = optional(bool, false)
-    template_vm_id = optional(number)
-    datastore_id   = optional(string)
-    disk_interface = optional(string, "scsi0")
-    nic_firewall   = optional(bool, false)
-    cloudinit      = optional(bool, true)
-    ssh_keys       = optional(list(string))
-    dns_servers    = optional(list(string))
-    agent_enabled  = optional(bool, false)
-    description    = optional(string)
-    scsi_hardware  = optional(string, "virtio-scsi-pci")
-  }))
+  # type = any -- o modulo vm-fleet e a unica fonte de verdade do
+  # formato (achado real, 2026-12-01: raiz com schema duplicado
+  # descartava campo novo em silencio antes de chegar no modulo).
+  type = any
 }

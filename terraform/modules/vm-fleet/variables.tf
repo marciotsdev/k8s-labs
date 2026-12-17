@@ -67,6 +67,15 @@ variable "vms" {
     description    = optional(string)
     scsi_hardware  = optional(string, "virtio-scsi-pci")
 
+    # Instala o qemu-guest-agent via cloud-init (vendor-data) no primeiro
+    # boot, antes mesmo do Ansible rodar -- resolve o "Still creating..."
+    # de 10+ min que agent_enabled=true causa quando o template nao tem o
+    # agente pre-instalado (achado real, 2026-12-17: o provider fica
+    # esperando um agente que so vai existir depois do primeiro playbook).
+    # Default false de proposito -- opt-in, zero risco nas VMs ja
+    # provisionadas sem essa flag.
+    cloudinit_install_agent = optional(bool, false)
+
     # Discos adicionais alem do disco de SO (scsi0) -- usado pelo Longhorn
     # (precisa de um disco dedicado, nao compartilhado com o SO/containerd,
     # pra nao competir I/O no mesmo device). Interface default encadeia
