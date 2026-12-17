@@ -1,0 +1,36 @@
+# Certificados de verdade, emitidos pela CA do Infisical via
+# infisical-lab-local (ClusterIssuer, ver issuer-infisical.yaml). TTL de
+# 90 dias (consistente com o default do Certificate Profile
+# lab-local-profile) -- cert-manager renova sozinho bem antes de vencer
+# (renewBefore).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: backstage-tls
+  namespace: backstage
+spec:
+  secretName: backstage-tls
+  dnsNames:
+    - backstage.lab.local
+  duration: 2160h
+  renewBefore: 720h
+  issuerRef:
+    name: infisical-lab-local
+    kind: ClusterIssuer
+    group: infisical-issuer.infisical.com
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: traefik-dashboard-tls
+  namespace: kube-system
+spec:
+  secretName: traefik-dashboard-tls
+  dnsNames:
+    - traefik.lab.local
+  duration: 2160h
+  renewBefore: 720h
+  issuerRef:
+    name: infisical-lab-local
+    kind: ClusterIssuer
+    group: infisical-issuer.infisical.com

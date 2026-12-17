@@ -1,0 +1,32 @@
+# ClusterIssuer que liga o cert-manager a CA de verdade (PKI do
+# Infisical, decisao de 17/12). Aplicado a parte do resto (nao via Argo
+# CD) de proposito -- so faz sentido depois do cert-manager +
+# infisical-issuer estarem Healthy, e referencia um Secret com
+# credencial (Client ID/Secret da machine identity
+# cert-manager-infisical-issuer), que tambem nao deveria entrar no
+# ciclo normal de sync do Argo CD.
+#
+# Pre-requisito (aplicar antes deste manifest):
+#   kubectl --context k8s-backstage create secret generic infisical-issuer-credentials \
+#     --namespace cert-manager \
+#     --from-literal=clientId=c51f41c4-7417-426e-9bf1-da636f22aaad \
+#     --from-literal=clientSecret="$(cat ../secrets/infisical_cert_manager_client_secret)"
+apiVersion: infisical-issuer.infisical.com/v1alpha1
+kind: ClusterIssuer
+metadata:
+  name: infisical-lab-local
+spec:
+  url: "http://infisical.lab.local"
+  application: "lab-local-tls"
+  profile: "lab-local-profile"
+  authentication:
+    method: universal
+    universal:
+      clientIdRef:
+        name: infisical-issuer-credentials
+        namespace: cert-manager
+        key: clientId
+      clientSecretRef:
+        name: infisical-issuer-credentials
+        namespace: cert-manager
+        key: clientSecret

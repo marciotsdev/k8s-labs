@@ -1,0 +1,28 @@
+# O cert-manager so auto-aprova CertificateRequest de Issuers nativos
+# dele (self-signed, CA, ACME, Vault). Pra um issuer externo como o
+# infisical-issuer, precisa conceder essa permissao explicitamente na
+# ServiceAccount do proprio cert-manager -- sem isso, toda
+# CertificateRequest fica presa em "Pending" pra sempre, sem erro
+# nenhum obvio (achado documentado no proprio guia do infisical-issuer).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cert-manager-infisical-issuer-approver
+rules:
+  - apiGroups: ["cert-manager.io"]
+    resources: ["signers"]
+    verbs: ["approve"]
+    resourceNames: ["clusterissuers.infisical-issuer.infisical.com/*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cert-manager-infisical-issuer-approver
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cert-manager-infisical-issuer-approver
+subjects:
+  - kind: ServiceAccount
+    name: cert-manager
+    namespace: cert-manager

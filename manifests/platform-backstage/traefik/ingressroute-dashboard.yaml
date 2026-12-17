@@ -2,9 +2,11 @@
 # (--api.dashboard=true no deployment), mas so escuta no entrypoint interno
 # "traefik" (porta 8080), que nao estava exposto em nenhum Service. Este
 # IngressRoute usa o mesmo entrypoint "websecure" (443) que ja serve o
-# Backstage -- reaproveita o certificado efemero atual do Traefik, sem
-# criar nenhum segredo/TLS novo. Mesmo padrao *.lab.local dos outros
-# servicos do lab.
+# Backstage. secretName gerenciado pelo cert-manager (Certificate
+# traefik-dashboard-tls, manifests/platform-backstage/cert-manager/
+# certificates.yaml) -- certificado real assinado pela CA do Infisical,
+# decisao de 17/12 (antes caia pro certificado default/efemero do
+# Traefik).
 #
 # Nao e gerenciado via Argo CD de proposito: e infraestrutura do proprio
 # Traefik (componente nativo do k3s), nao uma aplicacao do cluster.
@@ -22,3 +24,5 @@ spec:
       services:
         - name: api@internal
           kind: TraefikService
+  tls:
+    secretName: traefik-dashboard-tls

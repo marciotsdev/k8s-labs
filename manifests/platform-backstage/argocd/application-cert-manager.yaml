@@ -1,0 +1,36 @@
+# cert-manager -- decisao de 17/12 (fix definitivo do problema de TLS
+# autoassinado/efemero do Traefik, que travava os assets estaticos do
+# Backstage no navegador). CRDs instaladas pelo proprio chart
+# (crds.enabled=true) -- sem passo manual separado.
+#
+# A CA em si NAO vive aqui -- e o modulo PKI do Infisical
+# (infisical.lab.local, Application "lab-local-tls", Certificate Profile
+# "lab-local-profile"), decisao de 17/12 (case de portfolio, mesmo com o
+# infisical-issuer ainda imaturo). O ClusterIssuer que liga o cert-manager
+# nessa CA fica em manifests/platform-backstage/cert-manager/, aplicado
+# direto via kubectl -- precisa rodar DEPOIS do cert-manager e do
+# infisical-issuer estarem Healthy, e referencia um Secret com credencial
+# (nao deveria ficar amarrado ao ciclo de sync do Argo CD).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://charts.jetstack.io
+    chart: cert-manager
+    targetRevision: v1.19.1
+    helm:
+      releaseName: cert-manager
+      values: |
+        crds:
+          enabled: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
