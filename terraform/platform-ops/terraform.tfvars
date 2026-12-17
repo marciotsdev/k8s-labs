@@ -16,8 +16,34 @@ vms = {
     disk          = 40
     # Migrado pro data02-thin em 2026-11-23 -- junta com os utilitarios
     # leves nesse pool, fora do pve.
-    datastore_id  = "data02-thin"
+    # 2026-12-08: migrada pro DATA via qm move-disk ao vivo (disco fisico
+    # degradando) -- sincroniza so a declaracao, ja aplicado.
+    datastore_id  = "DATA"
     tags          = ["lab", "ops"]
+    agent_enabled = true
+    dns_servers   = ["192.168.15.65", "192.168.15.1"]
+    ssh_keys = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBO3BiGOxRN29Jfas+UGS0hV+JGKZedAl+IMpzwrzLs8 homelab-terraform-ansible",
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBogEzcV72H1vVmvC849JTMTFYguxVw5QKl4JX85fRj0 thundercat@windows-claude",
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJJbotLXtaqwLd2a8vYRCOO3YbpMgIuMevYKhz9NoHJ4 root@pve",
+    ]
+  }
+
+  # vm_id 2042, IP .91: proximo livre (mongodb-shared ocupou ate .90 em
+  # 16/12). VM generica pra qualquer servico via Docker que precise ficar
+  # fora de qualquer cluster k3s -- nao dedicada a um unico uso. Primeiro
+  # ocupante: CoreDNS (zona lab.local), decisao de 17/12 -- deliberadamente
+  # fora do k8s-tools pra nao amarrar a resolucao de nome do lab inteiro a
+  # saude de um cluster k8s (ja tivemos incidentes reais de cluster
+  # instavel neste projeto).
+  docker-standalone = {
+    vm_id         = 2042
+    ip            = "192.168.15.91/24"
+    cores         = 2
+    memory        = 3072
+    disk          = 30
+    datastore_id  = "DATA"
+    tags          = ["lab", "ops", "docker"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
     ssh_keys = [

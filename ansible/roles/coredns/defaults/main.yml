@@ -1,0 +1,28 @@
+---
+coredns_image: "coredns/coredns:1.12.0"
+coredns_dir: /opt/coredns
+
+# Serial da zona -- bump manual (formato YYYYMMDDNN) a cada edicao dos
+# registros abaixo. CoreDNS (plugin "file") so recarrega a zona se o
+# serial mudar.
+coredns_zone_serial: 2026121700
+
+# Upstream pra qualquer dominio fora de lab.local (internet, outros hosts
+# da LAN) -- o gateway do roteador primeiro, Cloudflare como fallback.
+coredns_forward_upstreams:
+  - "192.168.15.1"
+  - "1.1.1.1"
+
+# Registros da zona lab.local. Cada entry pode ter 1+ IPs -- todos viram
+# um registro A por IP, dando round-robin real entre os nos do Service
+# LoadBalancer (klipper-lb do k3s expoe o IP de TODO node do cluster, nao
+# so um). Adicionar aqui qualquer novo servico com hostname cadastrado.
+coredns_records:
+  - name: ns
+    ips: ["192.168.15.91"]
+  - name: backstage
+    ips: ["192.168.15.71", "192.168.15.75", "192.168.15.76", "192.168.15.78"]
+  - name: traefik
+    ips: ["192.168.15.71", "192.168.15.75", "192.168.15.76", "192.168.15.78"]
+  - name: gravitee
+    ips: ["192.168.15.85", "192.168.15.86", "192.168.15.87"]

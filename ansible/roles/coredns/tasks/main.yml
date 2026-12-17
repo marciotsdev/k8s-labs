@@ -1,0 +1,51 @@
+---
+- name: Cria diretorio do CoreDNS
+  file:
+    path: "{{ coredns_dir }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  become: true
+  loop:
+    - ""
+    - zones
+
+- name: Template Corefile
+  template:
+    src: Corefile.j2
+    dest: "{{ coredns_dir }}/Corefile"
+    mode: "0644"
+  become: true
+  register: coredns_corefile
+
+- name: Template zona lab.local
+  template:
+    src: db.lab.local.j2
+    dest: "{{ coredns_dir }}/zones/db.lab.local"
+    mode: "0644"
+  become: true
+  register: coredns_zonefile
+
+- name: Template docker-compose.yml
+  template:
+    src: docker-compose.yml.j2
+    dest: "{{ coredns_dir }}/docker-compose.yml"
+    mode: "0644"
+  become: true
+
+- name: Sobe o CoreDNS
+  command: docker compose -f {{ coredns_dir }}/docker-compose.yml up -d
+  become: true
+  register: coredns_compose_up
+  changed_when: "'Started' in coredns_compose_up.stderr or 'Created' in coredns_compose_up.stderr or 'Recreated' in coredns_compose_up.stderr"
+
+- name: Reinicia o CoreDNS se Corefile/zona mudaram (recarrega a zona)
+  command: docker compose -f {{ coredns_dir }}/docker-compose.yml restart coredns
+  become: true
+  when: coredns_corefile.changed or coredns_zonefile.changed
+
+- name: Confirma que o container esta rodando
+  command: docker inspect -f "{{ '{{' }}.State.Running{{ '}}' }}" coredns
+  become: true
+  register: coredns_running
+  changed_when: false
+  failed_when: coredns_running.stdout != "true"

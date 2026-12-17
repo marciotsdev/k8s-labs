@@ -1,0 +1,13 @@
+lab.local {
+    file /zones/db.lab.local
+    log
+    errors
+}
+
+. {
+    forward . {% for ip in coredns_forward_upstreams %}{{ ip }} {% endfor %}
+
+    cache 30
+    log
+    errors
+}

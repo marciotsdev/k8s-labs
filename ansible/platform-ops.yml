@@ -1,6 +1,15 @@
 ---
 # Ferramentas de "plataforma de operacao" do lab, fora de qualquer cluster
-# k3s -- hoje so o Semaphore UI (orquestracao de Ansible/Terraform via web).
+# k3s.
 - hosts: platform_ops
   roles:
     - semaphore
+
+# VM generica pra qualquer servico via Docker que precise ficar fora de
+# qualquer cluster k3s -- primeiro ocupante: CoreDNS (decisao de 17/12,
+# zona lab.local; deliberadamente fora do k8s-tools pra nao amarrar a
+# resolucao de nome do lab inteiro a saude de um cluster k8s).
+- hosts: docker_standalone
+  roles:
+    - docker-host
+    - coredns

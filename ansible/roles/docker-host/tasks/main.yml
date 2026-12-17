@@ -1,0 +1,29 @@
+---
+# Role generica -- so garante Docker Engine + Compose plugin instalados e
+# rodando. Nao assume qual(is) servico(s) vao rodar aqui: essa VM
+# (docker-standalone, platform-ops) existe justamente pra hospedar
+# qualquer coisa via container que precise ficar fora de qualquer cluster
+# k3s, nao so o primeiro uso (CoreDNS).
+
+- name: Instala Docker Engine e Compose plugin
+  apt:
+    name:
+      - docker.io
+      - docker-compose-v2
+    state: present
+    update_cache: true
+  become: true
+
+- name: Garante que o Docker esta habilitado e rodando
+  systemd:
+    name: docker
+    enabled: true
+    state: started
+  become: true
+
+- name: Adiciona o usuario da automacao ao grupo docker
+  user:
+    name: "{{ ansible_user }}"
+    groups: docker
+    append: true
+  become: true

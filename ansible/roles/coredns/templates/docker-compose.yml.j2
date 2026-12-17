@@ -1,0 +1,15 @@
+services:
+  coredns:
+    image: {{ coredns_image }}
+    container_name: coredns
+    # Recuperacao em caso de falha: volta sozinho se o processo cair ou se
+    # a VM reiniciar (politica igual a do resto do lab que ja usa Docker --
+    # ministack/floci-az).
+    restart: unless-stopped
+    volumes:
+      - {{ coredns_dir }}/Corefile:/Corefile:ro
+      - {{ coredns_dir }}/zones:/zones:ro
+    ports:
+      - "53:53/udp"
+      - "53:53/tcp"
+    command: -conf /Corefile
