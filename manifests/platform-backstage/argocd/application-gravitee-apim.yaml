@@ -120,6 +120,21 @@ spec:
           deployment:
             startupProbe:
               failureThreshold: 180
+          # Achado real (17/12): api.ingress.management.enabled vem true
+          # por padrao no chart (mesmo sem a gente usar Ingress nenhum --
+          # so afeta a URL que a Console usa pra falar com a Management
+          # API, nao cria rota real de verdade) com host hardcoded
+          # "apim.example.com". ui.baseURL (ver secao ui abaixo) NAO
+          # controla isso -- e um helper completamente separado
+          # (api.management.route.url), achado so agora inspecionando o
+          # template do chart. Sem essa correcao, a Console ficava presa
+          # chamando um dominio que nao existe de verdade.
+          ingress:
+            management:
+              enabled: true
+              scheme: http
+              hosts:
+                - gravitee.lab.local
           service:
             type: LoadBalancer
           env:
@@ -158,6 +173,16 @@ spec:
                   key: uri
         ui:
           baseURL: http://gravitee.lab.local:83/management
+          # Achado real (17/12): ui.ingress.enabled vem true por padrao no
+          # chart, com path "/console(/.*)?" -- isso gera um <base
+          # href="/console/"> no index.html da Console mesmo sem Ingress
+          # real nenhum, enquanto os arquivos estaticos continuam sendo
+          # servidos na raiz (exposicao via LoadBalancer direto, sem
+          # prefixo). Resultado: todo JS/CSS/fonte vinha 404, pagina
+          # presa no spinner pra sempre. false aqui faz o base href cair
+          # pro default "/", que bate com a exposicao real.
+          ingress:
+            enabled: false
           service:
             type: LoadBalancer
           autoscaling:
