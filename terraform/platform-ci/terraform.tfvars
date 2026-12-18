@@ -25,7 +25,11 @@ vms = {
     # pesavam no pool pve (~61GB reais de 80GB nominal), ver [[k8s-labs]]
     # memoria, incidente do pool cheio. Mecanismo (move de disco ao vivo,
     # update in-place, sem downtime) ja validado antes no nfs-ganesha.
-    datastore_id  = "data02-thin"
+    # 2026-12-08: data02-thin tinha disco fisico degradando de verdade
+    # (setores ruins reais, qemu-img I/O error) -- VM recriada do zero em
+    # DATA (disco saudavel), nao e so troca de datastore_id, ver
+    # [[k8s-labs-componentes-operacao]].
+    datastore_id  = "DATA"
     tags          = ["lab", "k8s", "env-platform-ci"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
@@ -57,7 +61,8 @@ vms = {
     disk          = 120
     # Migrado pro data02-thin em 2026-11-23 -- completa o cluster k8s-ci
     # inteiro no mesmo pool (cp/w2 ja migrados antes).
-    datastore_id  = "data02-thin"
+    # 2026-12-08: disco fisico degradado, VM recriada do zero em DATA.
+    datastore_id  = "DATA"
     tags          = ["lab", "k8s", "env-platform-ci"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
@@ -85,7 +90,8 @@ vms = {
     disk          = 120
     # Migrado pro data02-thin em 2026-11-23 -- o outro que mais pesava no
     # pool pve (~59GB reais de 120GB nominal), junto com o k8s-ci-cp acima.
-    datastore_id  = "data02-thin"
+    # 2026-12-08: disco fisico degradado, VM recriada do zero em DATA.
+    datastore_id  = "DATA"
     tags          = ["lab", "k8s", "env-platform-ci"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
@@ -110,7 +116,8 @@ vms = {
     cores         = 4
     memory        = 12288
     disk          = 120
-    datastore_id  = "data02-thin"
+    # 2026-12-08: disco fisico degradado, VM recriada do zero em DATA.
+    datastore_id  = "DATA"
     tags          = ["lab", "k8s", "env-platform-ci"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
