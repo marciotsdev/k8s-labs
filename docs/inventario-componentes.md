@@ -319,6 +319,22 @@ externo.
   round-robin pros 3 nós deste cluster). Autenticação padrão `admin`/`admin` (trocar antes de
   qualquer uso real); integração com Keycloak SSO é item pendente. **Status: validado de ponta a
   ponta no navegador real (Console e Developer Portal carregando, autenticação funcionando)**.
+  **Incidente real e recuperação (2026-12-17)**: o rename das VMs `mongodb-shared` (ver seção 5)
+  destruiu e recriou o replica set do zero, derrubando `api`/`gateway` em crash loop (restarts na
+  casa das 80+). Três achados em cadeia até a recuperação completa: (1) `startupProbe` default do
+  chart (5min) curto demais pro boot normal (~9min, achado de 16/12) — a chave certa fica em
+  `deployment.startupProbe.failureThreshold`, não direto em `api`/`gateway` (1ª tentativa ignorada
+  silenciosamente pelo Helm); (2) banco novo = **todos os índices do Mongo recriados pela primeira
+  vez** (custo único, dezenas de coleções) — precisou de 30min de margem na sonda só pra essa
+  migração; (3) **`ui.ingress.enabled` vem `true` por padrão no chart** (path
+  `/console(/.*)?`), gerando `<base href="/console/">` no `index.html` da Console mesmo sem
+  Ingress real nenhum — enquanto os arquivos estáticos continuavam servidos na raiz via
+  `LoadBalancer` direto, todo JS/CSS/fonte vinha 404 e a página ficava presa no spinner pra
+  sempre (`ui.ingress.enabled: false` resolve); (4) a URL que a Console usa pra chamar a
+  Management API **não vem de `ui.baseURL`** como se assumiu em 16/12 — vem de um helper
+  separado (`api.management.route.url`, via `api.ingress.management.hosts`), que caía no
+  domínio de exemplo `apim.example.com` quando não configurado. Confirmado de ponta a ponta:
+  Console e Portal carregando completos, autenticados, sem erro de rede.
 
 ## 5. VMs standalone (fora de qualquer cluster k3s)
 
@@ -329,7 +345,7 @@ externo.
 | floci-az | Emulador Azure (API de dados do Cosmos DB) | Alvo real do Crossplane (`XCosmosDatabase` via `provider-http`), validado |
 | wazuh | SIEM — Manager+Indexer+Dashboard v4.14 | Agente Ansible em todos os hosts do lab (incl. os 4 nós novos do k8s-ci); SCA ativo, substituiu o Lynis (decomissionado 2026-12-06) |
 | postgres-shared-1/2/3 | Postgres HA compartilhado (Patroni+etcd+HAProxy) | Forgejo + Keycloak; Backstage continua isolado no Postgres dele |
-| mongodb-shared-1/2/3 | MongoDB replica set (Percona Server 7.0) | Backend do Gravitee APIM — fora de qualquer cluster k8s de propósito, nomeado "shared" pra não ficar amarrado só ao Gravitee no futuro (novo, 2026-12-16) |
+| mongodb-shared-1/2/3 | MongoDB replica set (Percona Server 7.0) | Backend do Gravitee APIM — fora de qualquer cluster k8s de propósito, nomeado "shared" pra não ficar amarrado só ao Gravitee no futuro (novo, 2026-12-16). **Achado real (17/12)**: renomear a chave do `for_each` no Terraform força destruir+recriar o recurso (identidade é a chave do mapa, não o `vm_id`) — as 3 VMs foram recriadas do zero ao renomear de `mongodb-gravitee-*`, exigindo reaplicar a role Ansible inteira |
 | docker-standalone | VM genérica pra qualquer serviço via Docker fora de qualquer cluster k8s | **Novo, 2026-12-17**, **redimensionada no mesmo dia** (2 vCPU/3GB → 4 vCPU/8GB pro Infisical). Role `docker-host` (Docker Engine + Compose) separada da role de cada serviço — a mesma VM fica pronta pra hospedar outras coisas sem Terraform/VM nova a cada vez. Ocupantes: **CoreDNS** (zona `lab.local`) e **Infisical** (PKI + cofre de segredos, Postgres reaproveitado do `postgres-shared`). Deliberadamente fora do `k8s-tools`: não amarrar a resolução de nome/segredos do lab inteiro à saúde de um cluster k8s (já tivemos incidentes reais de instabilidade neste projeto — containerd travado, boot-churn, cert do Hubble) |
 
 ## 6. Pendente / planejado (não implementado ainda)
