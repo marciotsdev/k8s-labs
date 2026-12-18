@@ -16,7 +16,8 @@ vms = {
     disk          = 40
     # Migrado pro data02-thin em 2026-11-23 -- junta com os utilitarios
     # leves (nfs-ganesha, floci-az) nesse pool, fora do pve.
-    datastore_id  = "data02-thin"
+    # 2026-12-08: disco fisico degradado, VM recriada do zero em DATA.
+    datastore_id  = "DATA"
     tags          = ["lab", "env-multi-stage"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
@@ -28,4 +29,6 @@ vms = {
   }
 }
 
+# 2026-12-08: template 9000 remontado do zero (cloud image oficial Ubuntu
+# Server), ver platform-ci/terraform.tfvars.
 template_vm_id = 9000

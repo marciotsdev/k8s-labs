@@ -30,7 +30,9 @@ vms = {
     disk          = 100
     # data02-thin -- mesmo pool dos utilitarios leves recentes (ministack,
     # floci-az, nfs-ganesha), fora do pve.
-    datastore_id  = "data02-thin"
+    # 2026-12-08: migrada pro DATA via qm move-disk ao vivo (disco fisico
+    # degradando) -- sincroniza so a declaracao, ja aplicado.
+    datastore_id  = "DATA"
     tags          = ["lab", "security"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]

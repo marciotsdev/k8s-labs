@@ -20,7 +20,9 @@ vms = {
     cores         = 4
     memory        = 4096
     disk          = 40
-    datastore_id  = "data02-thin"
+    # 2026-12-08: migrada pro DATA via qm move-disk ao vivo (disco fisico
+    # degradando) -- sincroniza so a declaracao, ja aplicado.
+    datastore_id  = "DATA"
     tags          = ["lab", "env-multi-stage"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]

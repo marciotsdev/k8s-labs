@@ -35,7 +35,9 @@ vms = {
     cores         = 2
     memory        = 3072
     disk          = 30
-    datastore_id  = "data02-thin"
+    # 2026-12-08: migrada do data02-thin (disco fisico degradando) pro DATA
+    # via qm move-disk ao vivo -- sincroniza so a declaracao, ja aplicado.
+    datastore_id  = "DATA"
     tags          = ["lab", "data"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
@@ -51,7 +53,9 @@ vms = {
     cores         = 2
     memory        = 3072
     disk          = 30
-    datastore_id  = "data02-thin"
+    # 2026-12-08: migrada do data02-thin (disco fisico degradando) pro DATA
+    # via qm move-disk ao vivo -- sincroniza so a declaracao, ja aplicado.
+    datastore_id  = "DATA"
     tags          = ["lab", "data"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
@@ -67,7 +71,9 @@ vms = {
     cores         = 2
     memory        = 3072
     disk          = 30
-    datastore_id  = "data02-thin"
+    # 2026-12-08: migrada do data02-thin (disco fisico degradando) pro DATA
+    # via qm move-disk ao vivo -- sincroniza so a declaracao, ja aplicado.
+    datastore_id  = "DATA"
     tags          = ["lab", "data"]
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
