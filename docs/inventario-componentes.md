@@ -400,6 +400,14 @@ externo.
   chaves SSH do lab (ele mesmo executa `ansible-playbook` contra o resto do ambiente) de dentro de
   um container. Se for adiante, recapacitar a VM (hoje 2 vCPU/3GB, dimensionada só pro CoreDNS).
   Nenhuma decisão final nem implementação iniciada.
+- **Traefik central balanceando entre os 3 clusters** (levantado em 2026-12-17) — um Traefik
+  standalone na `docker-standalone` (mesmo padrão do CoreDNS/Infisical), fazendo **TLS passthrough
+  via SNI** pro Traefik interno de cada cluster, balanceando de verdade entre os nós de cada um
+  (hoje só o `k8s-backstage` roteia de verdade por hostname através do próprio Traefik —
+  `k8s-ci` não tem Ingress nenhum ainda, `k8s-tools` expõe tudo por porta direta, não por
+  Ingress). Resolveria "um IP só pra lembrar" em vez dos IPs/portas espalhados de cada cluster.
+  Nenhuma decisão final nem implementação iniciada — pausado pra priorizar o `cert-manager`/PKI
+  no mesmo dia.
 
 ## 7. Fora de escopo deste levantamento
 
