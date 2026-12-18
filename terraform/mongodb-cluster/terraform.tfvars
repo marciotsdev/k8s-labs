@@ -29,7 +29,7 @@ ssh_public_key_path = "~/.ssh/homelab_ed25519.pub"
 # (definicoes de API, planos, usuarios), carga muito mais leve que o
 # Postgres HA (que guarda dado real do Forgejo/Keycloak).
 vms = {
-  mongodb-gravitee-1 = {
+  mongodb-shared-1 = {
     vm_id         = 2039
     ip            = "192.168.15.88/24"
     cores         = 2
@@ -40,7 +40,7 @@ vms = {
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
     extra_disks = [
-      { size = 20 }
+      { size = 30 }
     ]
     ssh_keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBO3BiGOxRN29Jfas+UGS0hV+JGKZedAl+IMpzwrzLs8 homelab-terraform-ansible",
@@ -48,7 +48,7 @@ vms = {
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJJbotLXtaqwLd2a8vYRCOO3YbpMgIuMevYKhz9NoHJ4 root@pve",
     ]
   }
-  mongodb-gravitee-2 = {
+  mongodb-shared-2 = {
     vm_id         = 2040
     ip            = "192.168.15.89/24"
     cores         = 2
@@ -59,7 +59,7 @@ vms = {
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
     extra_disks = [
-      { size = 20 }
+      { size = 30 }
     ]
     ssh_keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBO3BiGOxRN29Jfas+UGS0hV+JGKZedAl+IMpzwrzLs8 homelab-terraform-ansible",
@@ -67,7 +67,7 @@ vms = {
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJJbotLXtaqwLd2a8vYRCOO3YbpMgIuMevYKhz9NoHJ4 root@pve",
     ]
   }
-  mongodb-gravitee-3 = {
+  mongodb-shared-3 = {
     vm_id         = 2041
     ip            = "192.168.15.90/24"
     cores         = 2
@@ -78,7 +78,7 @@ vms = {
     agent_enabled = true
     dns_servers   = ["192.168.15.65", "192.168.15.1"]
     extra_disks = [
-      { size = 20 }
+      { size = 30 }
     ]
     ssh_keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBO3BiGOxRN29Jfas+UGS0hV+JGKZedAl+IMpzwrzLs8 homelab-terraform-ansible",
