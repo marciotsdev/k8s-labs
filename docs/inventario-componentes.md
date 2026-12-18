@@ -2,7 +2,10 @@
 
 > Levantado originalmente em 2026-11-25 a partir do estado declarado em `terraform/*.tfvars`,
 > `ansible/inventory/*.ini` e `manifests/` + `gitops-manifests/`, validado contra o cluster vivo
-> no mesmo dia. **Atualizado em 2026-12-17 (2ª revisão do dia)**: **Infisical implementado**
+> no mesmo dia. **Atualizado em 2026-12-17 (3ª revisão do dia)**: higiene de repo — correção do
+> alias `mongodb-gravitee-*` remanescente no `hosts-all.ini` e sincronização de commits pendentes
+> de sessões anteriores (datastore `DATA`, remoção do `nfs-ganesha`, `cosign.pub`). Revisão
+> anterior do mesmo dia: **Infisical implementado**
 > (PKI/Certificate Manager + cofre de segredos, `infisical.lab.local`) na VM `docker-standalone`
 > — decisão deliberada mesmo com o `infisical-issuer` (ponte pro `cert-manager`) ainda imaturo,
 > por valor de portfólio/estudo. Revisão anterior do mesmo dia: **DNS local do lab implementado**
@@ -116,6 +119,16 @@
   ganhando a corrida às vezes. Corrigido com uma regra NRPT (`Add-DnsClientNrptRule -Namespace
   ".lab.local" -NameServers "192.168.15.91"`, no Windows, como administrador) — fixa só a zona
   `lab.local` no CoreDNS, sem desligar IPv6 nem mexer em mais nada.
+- **2026-12-17 (3ª entrega do dia)**: **higiene de repo** — revisão do inventário Ansible achou
+  `hosts-all.ini` ainda com os aliases antigos `mongodb-gravitee-1/2/3`, desatualizado em relação
+  ao `hosts-mongodb-cluster.ini` (já renomeado pra `mongodb-shared-*` no incidente do dia).
+  Corrigido (não afeta a execução real — Ansible conecta pelo `ansible_host`, o alias é só rótulo).
+  Na mesma revisão, achado que várias decisões já aplicadas de sessões anteriores nunca tinham sido
+  commitadas: o próprio rename do `mongodb-cluster/terraform.tfvars` (+ aumento do disco extra de
+  20GB pra 30GB), a migração ao vivo de datastore `data02-thin` → `DATA` (2026-12-08) em
+  `postgres-shared-*`, `semaphore-ui`, `floci-az` e `wazuh`, a remoção formal do `nfs-ganesha`
+  (2026-12-09) e a chave pública `cosign.pub` do Tekton Chains — todas já refletidas no cluster
+  vivo, só faltava o `git commit`. Tabela da seção 1 corrigida pra bater com o `datastore_id` real.
 
 ## 0b. Achados da validação ao vivo (histórico, 2026-11-25)
 
@@ -134,9 +147,9 @@
 | k8s-ci-w1 | 2023 | .72 | 4 | 12GB | 120GB + 60GB (Longhorn) | **DATA** | k3s agent, nó de storage Longhorn |
 | k8s-ci-w2 | 2024 | .73 | 4 | 12GB | 120GB + 60GB (Longhorn) | **DATA** | k3s agent, nó de storage Longhorn |
 | k8s-ci-w3 | 2035 | .84 | 4 | 12GB | 120GB + 60GB (Longhorn) | **DATA** | k3s agent, nó de storage Longhorn |
-| postgres-shared-1 | 2032 | .81 | 2 | 3GB | 30GB | data02-thin | Postgres HA (Patroni+etcd), standalone — nunca afetado pela crise |
-| postgres-shared-2 | 2033 | .82 | 2 | 3GB | 30GB | data02-thin | Postgres HA (Patroni+etcd), standalone |
-| postgres-shared-3 | 2034 | .83 | 2 | 3GB | 30GB | data02-thin | Postgres HA (Patroni+etcd) + HAProxy, standalone |
+| postgres-shared-1 | 2032 | .81 | 2 | 3GB | 30GB | **DATA** | Postgres HA (Patroni+etcd), standalone — nunca afetado pela crise, migrada ao vivo pra DATA em 2026-12-08 |
+| postgres-shared-2 | 2033 | .82 | 2 | 3GB | 30GB | **DATA** | Postgres HA (Patroni+etcd), standalone |
+| postgres-shared-3 | 2034 | .83 | 2 | 3GB | 30GB | **DATA** | Postgres HA (Patroni+etcd) + HAProxy, standalone |
 | k8s-backstage-cp | 2022 | .71 | 4 | 8GB | 50GB | DATA | k3s server — Backstage, Argo CD, Crossplane — nunca afetado pela crise |
 | k8s-backstage-w1 | 2026 | .75 | 4 | 8GB | 50GB | DATA | k3s agent |
 | k8s-backstage-w2 | 2027 | .76 | 4 | 8GB | 50GB | DATA | k3s agent |
@@ -144,13 +157,13 @@
 | **k8s-tools-cp** | **2036** | **.85** | 4 | 8GB | 50GB | DATA | k3s server — **novo (2026-12-10)**, ferramentas de plataforma (Keycloak, futuro Grafana/Prometheus/Kiali) |
 | **k8s-tools-w1** | **2037** | **.86** | 4 | 8GB | 50GB | DATA | k3s agent |
 | **k8s-tools-w2** | **2038** | **.87** | 4 | 8GB | 50GB | DATA | k3s agent |
-| semaphore-ui | 2025 | .74 | 2 | 4GB | 40GB | data02-thin | Orquestração Ansible/Terraform (standalone) |
+| semaphore-ui | 2025 | .74 | 2 | 4GB | 40GB | **DATA** | Orquestração Ansible/Terraform (standalone), migrada ao vivo pra DATA em 2026-12-08 |
 | ministack | 2007 | .56 | 4 | 4GB | 40GB | **DATA** | Emulador AWS local (standalone) — recriada do zero 2026-12-08 |
-| floci-az | 2030 | .79 | 4 | 4GB | 40GB | data02-thin | Emulador Azure local (standalone) |
-| wazuh | 2031 | .80 | 8 | 12GB | 100GB | data02-thin | SIEM — Manager+Indexer+Dashboard (standalone) |
-| **mongodb-shared-1** | **2039** | **.88** | 2 | 3GB | 20GB + 20GB (dados, XFS) | DATA | MongoDB replica set — **novo (2026-12-16)**, backend do Gravitee APIM, standalone |
-| **mongodb-shared-2** | **2040** | **.89** | 2 | 3GB | 20GB + 20GB (dados, XFS) | DATA | MongoDB replica set (Primary) |
-| **mongodb-shared-3** | **2041** | **.90** | 2 | 3GB | 20GB + 20GB (dados, XFS) | DATA | MongoDB replica set |
+| floci-az | 2030 | .79 | 4 | 4GB | 40GB | **DATA** | Emulador Azure local (standalone), migrada ao vivo pra DATA em 2026-12-08 |
+| wazuh | 2031 | .80 | 8 | 12GB | 100GB | **DATA** | SIEM — Manager+Indexer+Dashboard (standalone), migrada ao vivo pra DATA em 2026-12-08 |
+| **mongodb-shared-1** | **2039** | **.88** | 2 | 3GB | 20GB + 30GB (dados, XFS) | DATA | MongoDB replica set — **novo (2026-12-16)**, backend do Gravitee APIM, standalone |
+| **mongodb-shared-2** | **2040** | **.89** | 2 | 3GB | 20GB + 30GB (dados, XFS) | DATA | MongoDB replica set (Primary) |
+| **mongodb-shared-3** | **2041** | **.90** | 2 | 3GB | 20GB + 30GB (dados, XFS) | DATA | MongoDB replica set |
 | **docker-standalone** | **2042** | **.91** | 2 | 3GB | 30GB | DATA | VM genérica pra Docker — **novo (2026-12-17)**, hoje só o CoreDNS |
 
 **Desprovisionado** (não existe mais, código só na tag git): `k8s-labs-cp/w1/w2` (2018-2020,
